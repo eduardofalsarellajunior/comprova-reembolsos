@@ -61,6 +61,7 @@
     "supabase/migrations/20261117165624_comprova_reporting_v2_mail.sql",
     "supabase/migrations/20261119172222_comprova_self_profile_edit.sql",
     "supabase/migrations/20261119183738_comprova_safe_project_delete.sql",
+    "supabase/migrations/20261120222156_comprova_all_active_projects_for_reports.sql",
     "tests/company-workflow.postgres.mjs",
     "tests/rendered-html.test.mjs",
     "tests/settings-navigation.test.mjs",

@@ -1,5 +1,17 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — formulário de Relatórios e catálogo de projetos validados localmente; ativação pendente
+
+- **Atualizado:** 2026-11-21 19:28:13 -03:00, America/Sao_Paulo.
+- **Pedido atual:** retirar da criação/edição de relatórios os campos Início do período e Fim do período; mostrar no campo Projeto todos os projetos ativos cadastrados na empresa, mesmo sem vínculo individual em `project_members`.
+- **Causa comprovada:** o front consultava projetos ativos, mas os filtrava novamente por vínculo do usuário. O banco repetia a exigência em `validate_managed_report_dimensions`, `assert_reporting_dimensions` e `submit_report`; por isso uma correção somente visual falharia ao salvar, vincular despesas ou enviar.
+- **Etapa concluída:** removidos os dois campos do formulário e do payload novo, preservando colunas/dados históricos e compatibilidade das APIs. A página usa diretamente os projetos ativos retornados para a empresa; mensagens e orientações antigas de vínculo foram corrigidas. A CLI criou a migration aditiva `20261120222156_comprova_all_active_projects_for_reports.sql`; ela mantém membro ativo, empresa correta, projeto ativo, BRL e pagamento ativo, sem relaxar a RLS de `projects` nem alterar `project_members`.
+- **Arquivos em trabalho:** `app/relatorios/page.tsx`, `app/configuracoes/project-settings.tsx`, duas rotas de relatórios, migration nova, três testes, guia V2, manifesto e documentos de continuidade. Nenhuma migration anterior foi editada.
+- **Testes concluídos:** PostgreSQL descartável 7/7, incluindo ativo com/sem vínculo, inativo, outra empresa e privilégios internos; ESLint focado sem diagnóstico; build Webpack/TypeScript com 21/21 páginas; Chromium headless com Auth/REST/RPC simulados confirmou projeto ativo sem vínculo, inativo ausente e datas de período ausentes. Revisão independente não encontrou bloqueador. A primeira tentativa de Chromium foi bloqueada pelo sandbox e o primeiro build não alcançou Google Fonts; ambos passaram fora dessas restrições, sem serviço de negócio real.
+- **Segurança/limites:** nenhuma operação remota, SQL aplicado, dado real, push à main ou deploy. RLS existente continua isolando `projects` por `company_id`; vínculos individuais permanecem disponíveis apenas para organização administrativa. O front não deve ser publicado antes da migration correspondente.
+- **Próxima ação exata:** revisar diff/allowlist e sincronizar código + checkpoint somente em `codex/continuity`. Depois, com autorização específica, inspecionar o Supabase alvo, aplicar apenas a migration nova, verificar funções/grants/invariantes e então publicar o mesmo snapshot na `main`, acompanhar Vercel e executar smoke. Não publicar o front antes do SQL.
+- **Base/sincronização:** clone Local/Windows separado, branch `codex/continuity`, base recebida `5868689bed2a95031d1437a21f07fe3a5bd0d217`. Mudanças permanecem nesta árvore até o checkpoint rotineiro autorizado ser confirmado no GitHub.
+
 ## Checkpoint atual — Configurações publicadas e verificadas em produção
 
 - **Atualizado:** 2026-11-20 19:02 -03:00, America/Sao_Paulo.

@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   const { data: company } = await supabase.from("companies").select("id").eq("id", body.companyId).single();
   if (!company) return NextResponse.json({ error: "Empresa não encontrada." }, { status: 404 });
   const { data, error } = await supabase.from("reports").insert({ owner_id: user.id, company_id: body.companyId, name, description: typeof body.description === "string" ? body.description.trim() : "", currency: REPORT_CURRENCY, period_start: body.periodStart || null, period_end: body.periodEnd || null, project_id: body.projectId, payment_method_id: body.paymentMethodId, notes: typeof body.notes === "string" ? body.notes.trim() : "" }).select().single();
-  if (error?.code === "22023") return NextResponse.json({ error: "Selecione um projeto ativo vinculado à sua conta e uma forma de pagamento ativa." }, { status: 400 });
+  if (error?.code === "22023") return NextResponse.json({ error: "Selecione um projeto ativo da empresa e uma forma de pagamento ativa." }, { status: 400 });
   if (error || !data) return NextResponse.json({ error: "Não foi possível criar o relatório." }, { status: 500 });
   await supabase.from("audit_events").insert({ actor_user_id: user.id, entity_type: "report", entity_id: data.id, action: "created", metadata: { name } });
   return NextResponse.json({ report: data }, { status: 201 });

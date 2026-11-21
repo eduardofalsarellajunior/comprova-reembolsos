@@ -11,6 +11,8 @@ As quatro migrations V2 e o front foram publicados/verificados em 18/11/2026. A 
 - Projetos: criação, edição, exclusão segura, membros e resumo; listas ativas/inativas. Excluir exige Administrador e só é permitido sem relatórios; quando há histórico, o sistema orienta inativar. Novo relatório exige projeto ativo autorizado.
 - Novas operações em Real, sem seletor de moeda nem conversão de históricos. Projeto e pagamento pertencem ao contexto do relatório e são herdados pelas despesas nele vinculadas.
 - Valor positivo com no máximo dois decimais, descrição, categoria, projeto e pagamento são validados no servidor/banco. Extração OCR incompleta pode ficar avulsa para revisão, mas não ser vinculada ou submetida.
+- Em Relatórios, todo membro ativo vê e pode selecionar todos os projetos ativos da própria empresa. Os vínculos individuais de projetos continuam disponíveis para organização administrativa, mas não limitam a criação ou o envio de relatórios. Projetos inativos e de outras empresas permanecem bloqueados.
+- Os campos opcionais de início e fim do período não aparecem mais na criação/edição. Colunas e valores históricos são preservados para compatibilidade; salvar outros detalhes não apaga datas antigas.
 - Catálogos e políticas seguem as referências fornecidas. Limites legados ativos continuam visíveis em leitura e válidos; não são apagados silenciosamente quando a política V2 está sem limite.
 - Aprovações novas congelam responsáveis e etapas em snapshot. Mudar os vínculos não muda uma aprovação em curso.
 

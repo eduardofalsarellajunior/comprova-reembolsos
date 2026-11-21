@@ -47,7 +47,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const end = "period_end" in update ? update.period_end : current.period_end;
   if (start && end && String(start) > String(end)) return NextResponse.json({ error: "A data inicial deve ser anterior à data final." }, { status: 400 });
   const { data, error } = await supabase.from("reports").update(update).eq("id", id).eq("owner_id", user.id).select().single();
-  if (error?.code === "22023") return NextResponse.json({ error: "Selecione um projeto ativo vinculado à sua conta e uma forma de pagamento ativa." }, { status: 400 });
+  if (error?.code === "22023") return NextResponse.json({ error: "Selecione um projeto ativo da empresa e uma forma de pagamento ativa." }, { status: 400 });
   if (error || !data) return NextResponse.json({ error: "Não foi possível atualizar o relatório. Verifique se ele ainda está sob sua edição." }, { status: 409 });
   await supabase.from("audit_events").insert({ actor_user_id: user.id, entity_type: "report", entity_id: id, action: "updated", metadata: { fields: Object.keys(update) } });
   return NextResponse.json({ report: data });

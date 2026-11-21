@@ -131,7 +131,7 @@ function ProjectEditor({ companyId, initial, members, selected, close, finish }:
         </dl>
         {draft.description && <p>{draft.description}</p>}
         <ul className={styles.names}>{searchableMembers.filter((member) => selectedIds.includes(member.id)).map((member) => <li key={member.id}>{shortName(member)}</li>)}</ul>
-        {!selectedIds.length && <p className="muted">Sem membros vinculados, ninguém poderá usar o projeto em novos relatórios.</p>}
+        {!selectedIds.length && <p className="muted">Sem membros vinculados. O projeto ativo continuará disponível para todos os membros ativos da empresa.</p>}
       </div>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <footer className={styles.footer}>

@@ -15,6 +15,7 @@ const v2Migrations = [
   "20261117164803_comprova_policy_catalog_v2.sql", "20261117164815_comprova_member_profiles_import.sql",
   "20261117164832_comprova_project_members_and_approvals.sql", "20261117165624_comprova_reporting_v2_mail.sql",
   "20261119183738_comprova_safe_project_delete.sql",
+  "20261120222156_comprova_all_active_projects_for_reports.sql",
 ];
 
 test("Configurações V2: catálogos, projetos, isolamento, limites reais e snapshot de aprovação", async () => {
@@ -109,7 +110,7 @@ test("Configurações V2: catálogos, projetos, isolamento, limites reais e snap
     await assert.rejects(q("select comprova.save_managed_project($1,null,'Proibido','','',true,'{}')", company), /administradores/);
     await assert.rejects(q("select comprova.delete_managed_project($1,$2)", company, project), /administradores/);
     await assert.rejects(q("select comprova.save_expense_policy_config($1,$2,'INEPAD',true,null,null,'[]','{}')", company,policy), /Permissão insuficiente/);
-    await assert.rejects(q("insert into comprova.reports(owner_id,company_id,name,currency,project_id,payment_method_id) values($1,$2,'Sem vínculo','BRL',$3,$4)",employee,company,legacyProject,payment), /vinculado/);
+    assert.ok(await val("insert into comprova.reports(owner_id,company_id,name,currency,project_id,payment_method_id) values($1,$2,'Sem vínculo permitido','BRL',$3,$4) returning id",employee,company,legacyProject,payment), "projeto ativo da empresa não exige vínculo individual");
     const makeReport = async (amounts, dateOffset=0) => {
       const report = await val("insert into comprova.reports(owner_id,company_id,name,currency,project_id,payment_method_id) values($1,$2,'Relatório fictício','BRL',$3,$4) returning id",employee,company,project,payment);
       for (const amount of amounts) {
@@ -175,6 +176,8 @@ test("Configurações V2: catálogos, projetos, isolamento, limites reais e snap
     assert.equal(await val("select count(*)::int from comprova.projects where id=$1",project),1);
     assert.equal(await val("select has_function_privilege('authenticated','comprova.delete_managed_project(uuid,uuid)','execute')"),true);
     assert.equal(await val("select has_function_privilege('anon','comprova.delete_managed_project(uuid,uuid)','execute')"),false);
+    assert.equal(await val("select has_function_privilege('authenticated','comprova.reporting_project_available(uuid,uuid,uuid)','execute')"),false);
+    assert.equal(await val("select has_function_privilege('anon','comprova.reporting_project_available(uuid,uuid,uuid)','execute')"),false);
     await db.exec("reset role");
     assert.equal(await val("select count(*)::int from auth.users"),5);
     assert.equal(await val("select count(*)::int from storage.objects where bucket_id='untouched'"),1);

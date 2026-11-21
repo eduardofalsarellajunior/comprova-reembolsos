@@ -566,11 +566,15 @@ try {
   rest.receipts.push(receipt);
   rest.expenses.push({ id: expenseId, receipt_id: receiptId, user_id: userId, supplier: "Fornecedor fictício QA", expense_date: "2026-11-17", amount: 13, currency: "BRL", category: "Categoria fictícia", description: "Despesa fictícia do histórico", notes: "", confidence: "alta", entry_source: "ocr", created_at: "2026-11-17T12:00:00Z", receipts: receipt });
   rest.payment_methods.push({ id: paymentId, company_id: companyId, name: "Cartão Pessoal QA", active: true });
-  rest.project_members.push({ company_id: companyId, project_id: projectId, member_id: userId });
   rest.reports.push({ id: reportId, company_id: companyId, owner_id: userId, name: "Relatório fictício de regressão", description: "", notes: "", status: "draft", total_amount: 0, currency: "BRL", period_start: null, period_end: null, cost_center_id: null, project_id: projectId, payment_method_id: paymentId, approval_flow_id: null, rejection_reason: null, created_at: "2026-11-17T12:00:00Z", updated_at: "2026-11-17T12:00:00Z", report_code: "QA-REGRESSAO", submitted_at: null, report_expenses: [], projects: { name: "Projeto fictício ativo" }, payment_methods: { name: "Cartão Pessoal QA" } });
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   await cmd("Page.navigate", { url: origin + "/relatorios" });
   await waitFor(() => bodyIncludes("Relatório fictício de regressão"), "relatório fictício em rascunho");
+  const reportProjects = await evaluate("Array.from(document.querySelectorAll('label')).filter((label) => label.textContent.trim().startsWith('Projeto')).flatMap((label) => Array.from(label.querySelectorAll('option')).map((option) => option.textContent.trim()))");
+  assert.ok(reportProjects.includes("Projeto fictício ativo"), "Relatórios deve listar projeto ativo mesmo sem vínculo individual.");
+  assert.equal(reportProjects.includes("Projeto fictício inativo"), false, "Relatórios não deve listar projeto inativo.");
+  assert.equal(await bodyIncludes("Início do período"), false);
+  assert.equal(await bodyIncludes("Fim do período"), false);
   await evaluate("Array.from(document.querySelectorAll('summary')).find((node) => node.textContent.includes('Ler comprovantes')).click()");
   await clickText("button", "Abrir histórico e exportação");
   const history = 'section[aria-label="Histórico de comprovantes"]';
@@ -641,7 +645,7 @@ try {
   assert.ok(routesSeen.has("POST /auth/v1/token"));
   assert.ok(routesSeen.has("GET /rest/v1/company_member_profiles"));
   assert.ok(routesSeen.has("POST /rest/v1/rpc/update_my_company_member_profile"));
-  console.log("OK — Configurações V2: 14 itens/admin e 5/comum; Meus dados edita somente o próprio perfil/Admin/Normal/Intermediário, incluindo banco/Pix/departamento/cargo, com 403/retry, cancelamento e recarga; e-mail/tipo fixos e outros cadastros preservados; projetos vinculados e aprovações nas duas direções persistem após recarga, com ordem/papéis/sem autoaprovação; wizard/projetos inativos; despesas/km; menu desktop/mobile; histórico preserva centavos e lançamento assistido exige gravação confirmada. Tudo com Auth/REST/RPC simulados, sem rede externa.");
+  console.log("OK — Configurações V2: 14 itens/admin e 5/comum; Meus dados edita somente o próprio perfil/Admin/Normal/Intermediário, incluindo banco/Pix/departamento/cargo, com 403/retry, cancelamento e recarga; e-mail/tipo fixos e outros cadastros preservados; projetos vinculados e aprovações nas duas direções persistem após recarga, com ordem/papéis/sem autoaprovação; Relatórios lista projeto ativo sem vínculo, oculta inativo e não exibe datas de período; wizard/projetos inativos; despesas/km; menu desktop/mobile; histórico preserva centavos e lançamento assistido exige gravação confirmada. Tudo com Auth/REST/RPC simulados, sem rede externa.");
   console.log(`Capturas locais fictícias: ${artifacts}`);
 } catch (error) {
   console.error(error.message);
