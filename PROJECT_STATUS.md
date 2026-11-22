@@ -1,15 +1,15 @@
 # INEPAD Reembolso — estado do projeto
 
-**Referência:** Configurações publicadas em produção em 20/11/2026, 19:02 -03:00 (America/Sao_Paulo). Em 21/11 foi validada localmente uma correção de Relatórios que ainda não foi aplicada ao Supabase nem implantada. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+**Referência:** correção de Relatórios publicada e verificada em produção em 22/11/2026, 18:40 -03:00 (America/Sao_Paulo). Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
 ## Produto e repositório
 
 - **Produto:** INEPAD Reembolso (antigo COMPROVA); relatórios, leitura de comprovantes e fluxo de aprovação por empresa. A nova marca está no ar; repositório, domínio de produção e nomes dos recursos existentes não mudaram.
 - **Repositório:** [eduardofalsarellajunior/comprova-reembolsos](https://github.com/eduardofalsarellajunior/comprova-reembolsos).
-- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `31837daa6820b9c92273667c9db9c02cbc60e608`, deploy Vercel `dpl_D3uLCWSiw1H7iSudVjGnUrJiM1vF` READY/production, Next.js, sem erro de alias.
-- **Alteração local pronta para ativação:** Relatórios sem os campos de início/fim do período e com todos os projetos ativos da própria empresa disponíveis, sem exigir `project_members`. Migration aditiva, front e testes estão no checkpoint; produção continua com a regra anterior até autorização de SQL e deploy.
-- **GitHub:** `main = 31837daa6820b9c92273667c9db9c02cbc60e608`, publicado por fast-forward a partir de `codex/continuity`. O registro pós-deploy segue somente na continuidade para não iniciar novo build. Não confunda o checkout local antigo com a ponta remota.
-- **Checkout local atual:** Local/Windows, clone separado no Temp em `inepad-continuity-2283e23b4525454cb8f459b9653cf20c`, branch `codex/continuity`, base recebida `5868689`. O checkout OneDrive antigo em `codex/comprova-v1-preview` / `477aecf` foi preservado; não copiar seus arquivos sobre as correções mais recentes.
+- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `2dcc39ba1f1a0f0ac7e1cd2d322f9e9941f76bbb`, deploy Vercel `dpl_9UPJpEQ2Mk4t3hU7QJfxX3sv7w4E` READY/production, Next.js, alias final sem erro.
+- **Correção publicada:** Relatórios não exibem início/fim do período e mostram todos os projetos ativos da própria empresa, sem exigir `project_members`. Colunas e datas históricas foram preservadas. A migration correspondente está no histórico remoto como `20261122213236`.
+- **GitHub:** `main = 2dcc39ba1f1a0f0ac7e1cd2d322f9e9941f76bbb` no snapshot funcional. `codex/continuity` contém o mesmo código e recebe o registro pós-deploy em commit documental posterior, sem novo build de produção.
+- **Checkout local atual:** Local/Windows, clone separado limpo no Temp em `inepad-continuity-aeecc6120fcb463fbdb9d13bed96d749`, branch `codex/continuity`. O checkout OneDrive antigo em `codex/comprova-v1-preview` / `477aecf` foi preservado; não copiar seus arquivos sobre as correções mais recentes.
 - **Transferência entre contas:** usar a ponta remota de `codex/continuity` e o checkpoint mais recente. A antiga [branch codex/comprova-handoff](https://github.com/eduardofalsarellajunior/comprova-reembolsos/tree/codex/comprova-handoff), SHA `2ae7d6a`, contém somente documentação histórica; a produção continua separada em `main`.
 
 ## Arquitetura e pontos de entrada
@@ -37,7 +37,7 @@
 
 - **Na base `477aecf`:** leitura em lote de imagens/PDFs e histórico privado; gestão básica da empresa/equipe; centros de custo, projetos, categorias, formas de pagamento, regras de despesa; relatórios com despesas manuais ou importadas; atribuição de fluxo padrão ou por centro de custo; aprovação sequencial, rejeição motivada, reenvio, retirada e registro financeiro sem transferência de dinheiro.
 - **Na atualização de Configurações:** menu pesquisável com 18 itens, seções de conta, integração e políticas; organograma e associação do membro a departamento/cargo separada do perfil; carga INEPAD LTDA com 23 cargos em três departamentos (8 Administrativo, 6 Comercial, 9 Operações); configuração de política de quilometragem sem cálculo automático; preferências de e-mail sem disparos.
-- **Regra de projetos preparada em 21/11:** todos os membros ativos podem selecionar qualquer projeto ativo da própria empresa em Relatórios. Vínculos individuais continuam administrativos; projeto inativo, empresa diferente e membro inativo continuam bloqueados no banco. Datas de período deixam a interface sem remover valores históricos.
+- **Regra de projetos publicada em 22/11:** todos os membros ativos com identidade Auth podem selecionar qualquer projeto ativo da própria empresa em Relatórios. Vínculos individuais continuam administrativos; projeto inativo, empresa diferente e membro sem acesso autenticado continuam bloqueados no banco. Datas de período saíram da interface sem remover valores históricos.
 - **Política de implantação:** uma autorização específica dispensou Preview para o release anterior. Não é autorização geral. O Preview consultado anteriormente apontava ao Supabase de produção; revalidar o isolamento antes de usar. Não religar o projeto Supabase antigo, nem copiar seus comprovantes para teste.
 - **Limitações e lacunas:** não se confirmou o fluxo com contas reais de solicitante, aprovador e Financeiro em produção nem o login Office 365 de ponta a ponta nesta revisão. Ainda não há aprovação linha a linha, delegação, envio de convites/notificações por e-mail e quilometragem automatizada. Para Conta Azul, ainda faltam validações de idempotência, concorrência e reconciliação; não ativar cron nem executar lançamentos reais. Cartões, adiantamentos e viagens não fazem parte do fluxo atual.
 
@@ -58,8 +58,15 @@
 
 - Implementação e quatro migrations publicadas e verificadas, exclusivamente no alvo autorizado. Nove tabelas novas com RLS; dados anteriores e buckets privados preservados. Versões remotas e ACL estão no checkpoint; não reaplicar os SQL.
 - Smoke ao vivo 10/10: raiz redireciona, quatro páginas e PNG respondem 200, quatro APIs recusam chamadas sem credenciais com 401. Vercel confirmou domínio/SHA/READY; nenhum error/fatal ou cluster encontrado na janela de dez minutos. Não há drains externos configurados. Evidências locais anteriores de build/lint/browser/SQL continuam válidas; não houve homologação com contas ou OCR reais.
-- **Pendência operacional:** administrador precisa vincular solicitantes, inclusive ele próprio, a projetos ativos e definir aprovadores ativos elegíveis em Membros de equipe. Sem projeto, novos relatórios/vínculos de despesas ficam bloqueados; sem aprovador, o envio é bloqueado. Migrations não inventam essas atribuições.
+- **Pendência operacional:** vínculos individuais de projeto agora são opcionais para Relatórios e permanecem apenas como organização administrativa. O administrador ainda precisa definir aprovadores ativos elegíveis em Membros de equipe; sem aprovador, o envio é bloqueado. Migrations não inventam essas atribuições.
 - E-mail continua desativado, sem cron ou envios. Planilha privada não importada; seis membros e um projeto existentes preservados. Configuração/importação e homologação autenticada são etapas distintas da publicação concluída.
+
+## Relatórios — publicação de 22/11/2026
+
+- Migration local `20261120222156_comprova_all_active_projects_for_reports.sql`, versão remota `20261122213236`. Helper interno sem acesso de `anon`/`authenticated`; `submit_report` permanece acessível somente a `authenticated`, com validação de proprietário, membro ativo, empresa, projeto ativo, BRL, pagamento, despesas e aprovadores.
+- O inventário atual já tinha 29 projetos ativos antes da aplicação, contra 30 registrados em 20/11. A migration não exclui dados e o número permaneceu 29 antes/depois; não recriar o item ausente sem decisão do administrador.
+- Produção `2dcc39b` passou no smoke público GET e na inspeção dos bundles: mensagem nova presente, orientação antiga de vínculo ausente e rótulos de período ausentes. O teste remoto não autenticou usuário, não criou relatório e não acionou o worker de e-mail.
+- Vercel READY, zero erro/fatal do deploy na janela consultada e nenhum cluster recente. O build advertiu que `engines.node >=22.13.0` seleciona Node 26 em vez do Node 24 configurado; não bloqueou a entrega, mas deve ser fixado a uma major revisada em uma tarefa futura para evitar upgrades automáticos.
 
 ## Retomada em 19/11/2026
 

@@ -47,6 +47,16 @@ QA aprovado: suíte combinada 20/20, build/TypeScript, lint integral, smoke HTTP
 
 Antes da ativação, conferir histórico/colisões, assinatura, grants authenticated/anon e autorização do projeto correto. Depois verificar a função e o front com conta controlada. Uma recuperação pode voltar o front anterior, preservando dados; revogar/desativar a função nova requer revisão/autorização própria. Não excluir perfis nem alterar Auth ou objetos compartilhados para reverter.
 
+## Projetos disponíveis em Relatórios — 22/11, ativado
+
+Aplicada no destino como versão `20261122213236`, seguida do front `2dcc39ba1f1a0f0ac7e1cd2d322f9e9941f76bbb`. Não repetir `20261120222156_comprova_all_active_projects_for_reports.sql`.
+
+Todo membro ativo com identidade Auth pode usar qualquer projeto ativo da própria empresa em um relatório. Os vínculos de `project_members` continuam disponíveis para organização administrativa, mas deixaram de ser requisito de autorização. Projeto inativo, empresa diferente, membro sem acesso ativo, moeda diferente de BRL ou pagamento inativo continuam recusados no banco. O helper é interno, com `search_path=''` e sem EXECUTE para `anon`/`authenticated`; somente `submit_report` permanece exposto a usuário autenticado.
+
+Os campos Início/Fim do período saíram da criação e edição, sem remover colunas ou valores históricos. A API ainda preserva compatibilidade com dados antigos; a interface omite esses campos nos novos payloads.
+
+Validação remota pré/pós preservou RLS, funções, trigger, Auth, Storage, `public` e contagens. O alvo tinha 29 projetos ativos antes da migration e manteve 29 depois; o registro histórico anterior citava 30, portanto eventual item ausente deve ser identificado pelo administrador, não recriado por suposição. Smoke público confirmou o bundle novo sem criar relatório ou acionar e-mail. Homologação autenticada permanece separada.
+
 ## E-mail de aprovação
 
 
@@ -96,4 +106,4 @@ Antes de ativar no banco compartilhado, conferir backup, objetos existentes, gra
 
 Voltar somente o front não restaura integralmente o comportamento anterior: as migrations substituem `submit_report` e `add_manual_report_expense`, acrescentam validações em triggers e revogam a escrita direta em `projects`. A recuperação funcional exige plano revisado de compatibilidade/correção aditiva, preservando dados e definições/ACL anteriores. Não prometer rollback completo apenas com troca de deploy.
 
-As migrations não preenchem vínculos de projeto ou aprovador por suposição. Após a ativação, o administrador precisa configurar esses vínculos para permitir novos relatórios e submissões. A carga de catálogos/políticas não substitui essa configuração nem importa a planilha de equipe.
+As migrations não preenchem vínculos de projeto ou aprovador por suposição. Vínculos individuais de projeto são opcionais para Relatórios e servem à organização administrativa; o administrador ainda precisa configurar aprovadores para permitir submissões. A carga de catálogos/políticas não substitui essa configuração nem importa a planilha de equipe.
