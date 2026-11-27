@@ -1,12 +1,12 @@
 # INEPAD Reembolso — estado do projeto
 
-**Referência:** nova navegação de Relatórios e inclusão de despesas validadas localmente em 27/11/2026, 13:03 -03:00 (America/Sao_Paulo), aguardando publicação autorizada. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+**Referência:** nova navegação de Relatórios e inclusão de despesas publicadas e verificadas em 27/11/2026, 13:37 -03:00 (America/Sao_Paulo). Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
 ## Produto e repositório
 
 - **Produto:** INEPAD Reembolso (antigo COMPROVA); relatórios, leitura de comprovantes e fluxo de aprovação por empresa. A nova marca está no ar; repositório, domínio de produção e nomes dos recursos existentes não mudaram.
 - **Repositório:** [eduardofalsarellajunior/comprova-reembolsos](https://github.com/eduardofalsarellajunior/comprova-reembolsos).
-- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `2dcc39ba1f1a0f0ac7e1cd2d322f9e9941f76bbb`, deploy Vercel `dpl_9UPJpEQ2Mk4t3hU7QJfxX3sv7w4E` READY/production, Next.js, alias final sem erro.
+- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `36bbbd94e06a6954a950cb52346357a4dc7f2289`, deploy Vercel `dpl_D4tJNk7SWpX9Yv7FZ3GyP49pn8C4` READY/production, Next.js, alias final sem erro.
 - **Correção publicada:** Relatórios não exibem início/fim do período e mostram todos os projetos ativos da própria empresa, sem exigir `project_members`. Colunas e datas históricas foram preservadas. A migration correspondente está no histórico remoto como `20261122213236`.
 - **GitHub:** `main = 2dcc39ba1f1a0f0ac7e1cd2d322f9e9941f76bbb` no snapshot funcional. `codex/continuity` contém o mesmo código e recebe o registro pós-deploy em commit documental posterior, sem novo build de produção.
 - **Checkout local atual:** Local/Windows, clone separado limpo no Temp em `inepad-continuity-aeecc6120fcb463fbdb9d13bed96d749`, branch `codex/continuity`. O checkout OneDrive antigo em `codex/comprova-v1-preview` / `477aecf` foi preservado; não copiar seus arquivos sobre as correções mais recentes.
@@ -68,12 +68,12 @@
 - Produção `2dcc39b` passou no smoke público GET e na inspeção dos bundles: mensagem nova presente, orientação antiga de vínculo ausente e rótulos de período ausentes. O teste remoto não autenticou usuário, não criou relatório e não acionou o worker de e-mail.
 - Vercel READY, zero erro/fatal do deploy na janela consultada e nenhum cluster recente. O build advertiu que `engines.node >=22.13.0` seleciona Node 26 em vez do Node 24 configurado; não bloqueou a entrega, mas deve ser fixado a uma major revisada em uma tarefa futura para evitar upgrades automáticos.
 
-## Relatórios — revisão de navegação em 27/11/2026
+## Relatórios — revisão publicada em 27/11/2026
 
 - A lista e a edição foram separadas: cada cartão aponta para `/relatorios/[id]`, com retorno explícito à lista e suporte ao histórico do navegador.
 - Na tela do relatório, **Adicionar despesa manualmente** abre um diálogo próprio. **Adicionar despesas por IA** abre outro diálogo com upload, revisão/edição, seleção e envio ao relatório.
 - Campos monetários editáveis e valores revisados usam vírgula decimal na interface. A API continua recebendo números, preservando o contrato do banco.
-- Lint, build Next/TypeScript e teste Chromium sintético passaram sem usar credenciais ou alterar dados remotos. Publicação e smoke de produção ainda não estavam concluídos nesta captura.
+- Lint, build Next/TypeScript e teste Chromium sintético passaram sem usar credenciais ou alterar dados remotos. Produção confirmou as duas rotas com 200, API sem sessão com 401 e nenhum error/fatal no novo deployment durante o smoke.
 
 ## Retomada em 19/11/2026
 

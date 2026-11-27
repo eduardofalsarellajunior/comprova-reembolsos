@@ -1,6 +1,6 @@
 # INEPAD Reembolso — checkpoint de retomada
 
-## Checkpoint atual — nova navegação e inclusão de despesas validadas para publicação
+## Checkpoint atual — nova navegação e inclusão de despesas publicadas
 
 - **Atualizado:** 2026-11-27 13:03 -03:00, America/Sao_Paulo.
 - **Pedido/autorização:** corrigir o clique do relatório e publicar em produção. Cada relatório deve abrir em tela própria; despesa manual e leitura por IA devem abrir em janelas separadas; valores editáveis em reais devem usar vírgula decimal.
@@ -8,9 +8,11 @@
 - **Etapa concluída:** causa comprovada: a lista selecionava o primeiro relatório automaticamente e renderizava os detalhes abaixo. O workspace foi movido para componente compartilhado, a rota `/relatorios/[id]` foi criada, os cartões viraram links e a inclusão manual/IA foi separada em diálogos. O fluxo por IA mantém revisão/edição e a ação final envia as despesas selecionadas ao relatório. Campos monetários existentes exibem `pt-BR` com vírgula, sem mudar o valor numérico enviado ao banco.
 - **Arquivos em alteração:** `app/relatorios/page.tsx`, `app/relatorios/[id]/page.tsx`, `app/relatorios/reports-workspace.tsx`, `app/relatorios/receipt-workspace.tsx`, `app/globals.css`, `lib/report-validation.ts`, `scripts/continuity-files.json` e documentação. Nenhuma migration, tabela, Auth, Storage ou dado remoto alterado.
 - **Testes:** `npm.cmd run lint` passou; build Next/TypeScript passou com configuração fictícia e rota dinâmica `ƒ /relatorios/[id]` (21/21 páginas); teste Chromium sintético passou para navegação em tela própria, retorno à lista, diálogos manual/IA, envio por IA, entrada `51,80` convertida em `51.8` e regressões anteriores. A rede de negócio externa foi bloqueada. Nenhum dado remoto foi criado ou alterado.
-- **Riscos/recuperação:** manter URLs antigas `/relatorios`; retorno disponível por link e histórico do navegador. O release só será enviado após build/lint/teste browser. Rollback do front pode apontar ao SHA `2dcc39b` sem mudança de banco.
-- **Próxima ação exata:** revisar o diff completo, publicar o código e o checkpoint em `codex/continuity`, fazer fast-forward explícito de `main`, aguardar Vercel READY e executar smoke seguro de produção sem autenticação ou criação de dados.
-- **Sincronização:** alterações ainda somente nesta árvore, sem commit ou push.
+- **Publicação:** código e documentação funcional no commit `36bbbd94e06a6954a950cb52346357a4dc7f2289`, enviado por fast-forward a `codex/continuity` e `main`, sem force. Deploy Vercel `dpl_D4tJNk7SWpX9Yv7FZ3GyP49pn8C4` está READY/production, branch e SHA conferidos, alias `comprova-reembolsos.vercel.app` ativo e `aliasError=null`.
+- **Smoke de produção:** `/relatorios` e `/relatorios/<id>` responderam 200. `/api/reports` sem sessão respondeu 401 com `Sessão inválida.`. Não houve error/fatal no novo deployment na janela consultada. Nenhuma ação autenticada, upload ou criação de dado foi executada.
+- **Riscos/recuperação:** URLs antigas `/relatorios` continuam válidas; retorno disponível por link e histórico do navegador. Rollback do front pode apontar ao SHA `2dcc39b` sem mudança de banco.
+- **Próxima ação exata:** usuário deve autenticar e conferir um relatório real: abrir o cartão, testar a janela manual e a janela por IA sem necessariamente salvar. Se houver ajuste, partir deste checkpoint sem reaplicar migrations.
+- **Sincronização:** código integrado em `main=36bbbd9`; este registro pós-deploy será publicado somente em `codex/continuity`, sem disparar novo deploy.
 
 ## Checkpoint atual — correção de Relatórios publicada e verificada em produção
 

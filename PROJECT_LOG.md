@@ -378,3 +378,10 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 - Valores editáveis em reais foram centralizados em formato brasileiro com vírgula. A conversão estrita existente continua responsável pelo número enviado ao Supabase.
 - `npm.cmd run lint` passou. O build Next/TypeScript passou com configuração fictícia e confirmou 21/21 páginas, incluindo `ƒ /relatorios/[id]`. O teste Chromium sintético passou para navegação, diálogos manual/IA, envio ao relatório, vírgula decimal e regressões anteriores, sem rede de negócio externa.
 - Nenhuma alteração de banco, Auth, Storage ou dado remoto. Próxima etapa é publicar a revisão autorizada e fazer smoke público seguro.
+
+## 2026-11-27 13:37 -03:00 — Nova tela de Relatórios publicada e verificada
+
+- Commit `36bbbd94e06a6954a950cb52346357a4dc7f2289` publicado primeiro em `codex/continuity` e depois por fast-forward em `main`, sem force e sem divergência remota.
+- Deploy Git `dpl_D4tJNk7SWpX9Yv7FZ3GyP49pn8C4` confirmado READY/production, branch `main`, SHA e repositório corretos, alias final ativo e sem erro de alias.
+- Smoke público seguro: `/relatorios` 200; rota dinâmica `/relatorios/<id>` 200; `/api/reports` sem sessão 401 com `Sessão inválida.`. Nenhum error/fatal do novo deployment nos 15 minutos consultados.
+- Não foi usada sessão real, não foram criadas despesas ou relatórios e não houve upload, e-mail, migration, alteração de Auth, Storage ou dados. Homologação autenticada pelo usuário é a próxima validação.
