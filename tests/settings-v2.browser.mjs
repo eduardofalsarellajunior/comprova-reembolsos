@@ -575,11 +575,23 @@ try {
   assert.equal(reportProjects.includes("Projeto fictício inativo"), false, "Relatórios não deve listar projeto inativo.");
   assert.equal(await bodyIncludes("Início do período"), false);
   assert.equal(await bodyIncludes("Fim do período"), false);
-  await evaluate("Array.from(document.querySelectorAll('summary')).find((node) => node.textContent.includes('Ler comprovantes')).click()");
+  assert.equal(await evaluate(`document.querySelector('a.reportListItem')?.getAttribute('href')`), `/relatorios/${reportId}`, "O cartão deve apontar para a tela própria do relatório.");
+  await click(`a.reportListItem[href="/relatorios/${reportId}"]`);
+  await waitFor(() => bodyIncludes("Editar relatório"), "tela própria do relatório");
+  assert.equal(await evaluate("location.pathname"), `/relatorios/${reportId}`);
+  assert.ok(await present('a[href="/relatorios"]'), "A tela de edição deve permitir voltar à lista.");
+  await clickText("button", "Adicionar despesa manualmente");
+  await waitFor(() => present('section[aria-labelledby="manual-expense-title"]'), "janela de despesa manual");
+  assert.ok(await present('input[placeholder="0,00"]'), "A despesa manual deve orientar vírgula decimal.");
+  await click('button[aria-label="Fechar despesa manual"]');
+  await clickText("button", "Adicionar despesas por IA");
+  await waitFor(() => present('section[aria-labelledby="ai-expense-title"]'), "janela de despesas por IA");
+  assert.ok(await present('details[open]'), "A janela de IA deve abrir diretamente a área de envio e revisão.");
   await clickText("button", "Abrir histórico e exportação");
   const history = 'section[aria-label="Histórico de comprovantes"]';
   const historyAmount = `${history} .moneyInput input`;
   await waitFor(() => present(historyAmount), "valor do histórico fictício");
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(historyAmount)}).value`), "13,00", "Valores existentes devem ser exibidos com vírgula decimal.");
   await evaluate("window.__qaClipboard = []; window.__qaOpened = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.__qaClipboard.push(text); } } }); window.open = (...args) => { window.__qaOpened.push(args); return null; }");
   await fill(historyAmount, "");
   await evaluate(`document.querySelector(${JSON.stringify(historyAmount)}).focus()`);
@@ -645,7 +657,7 @@ try {
   assert.ok(routesSeen.has("POST /auth/v1/token"));
   assert.ok(routesSeen.has("GET /rest/v1/company_member_profiles"));
   assert.ok(routesSeen.has("POST /rest/v1/rpc/update_my_company_member_profile"));
-  console.log("OK — Configurações V2: 14 itens/admin e 5/comum; Meus dados edita somente o próprio perfil/Admin/Normal/Intermediário, incluindo banco/Pix/departamento/cargo, com 403/retry, cancelamento e recarga; e-mail/tipo fixos e outros cadastros preservados; projetos vinculados e aprovações nas duas direções persistem após recarga, com ordem/papéis/sem autoaprovação; Relatórios lista projeto ativo sem vínculo, oculta inativo e não exibe datas de período; wizard/projetos inativos; despesas/km; menu desktop/mobile; histórico preserva centavos e lançamento assistido exige gravação confirmada. Tudo com Auth/REST/RPC simulados, sem rede externa.");
+  console.log("OK — Configurações V2: 14 itens/admin e 5/comum; Meus dados edita somente o próprio perfil/Admin/Normal/Intermediário, incluindo banco/Pix/departamento/cargo, com 403/retry, cancelamento e recarga; e-mail/tipo fixos e outros cadastros preservados; projetos vinculados e aprovações nas duas direções persistem após recarga, com ordem/papéis/sem autoaprovação; Relatórios lista projeto ativo sem vínculo, abre tela própria, separa janelas manual/IA e não exibe datas de período; valores usam vírgula; wizard/projetos inativos; despesas/km; menu desktop/mobile; histórico preserva centavos e lançamento assistido exige gravação confirmada. Tudo com Auth/REST/RPC simulados, sem rede externa.");
   console.log(`Capturas locais fictícias: ${artifacts}`);
 } catch (error) {
   console.error(error.message);

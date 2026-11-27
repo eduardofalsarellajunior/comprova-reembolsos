@@ -1,6 +1,13 @@
 export const REPORT_CURRENCY = "BRL";
 const maxValue = 999999999.99;
 
+export function formatBrlInput(value: string | number | null | undefined) {
+  if (value == null || value === "") return "";
+  const amount = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(amount)) return String(value).replace(".", ",");
+  return amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+}
+
 export function parsePositiveBrl(value: string | number | null | undefined) {
   if (value == null) return null;
   if (typeof value === "number") {

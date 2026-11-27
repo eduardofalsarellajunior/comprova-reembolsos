@@ -1,6 +1,6 @@
 # INEPAD Reembolso — estado do projeto
 
-**Referência:** correção de Relatórios publicada e verificada em produção em 22/11/2026, 18:40 -03:00 (America/Sao_Paulo). Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+**Referência:** nova navegação de Relatórios e inclusão de despesas validadas localmente em 27/11/2026, 13:03 -03:00 (America/Sao_Paulo), aguardando publicação autorizada. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
 ## Produto e repositório
 
@@ -67,6 +67,13 @@
 - O inventário atual já tinha 29 projetos ativos antes da aplicação, contra 30 registrados em 20/11. A migration não exclui dados e o número permaneceu 29 antes/depois; não recriar o item ausente sem decisão do administrador.
 - Produção `2dcc39b` passou no smoke público GET e na inspeção dos bundles: mensagem nova presente, orientação antiga de vínculo ausente e rótulos de período ausentes. O teste remoto não autenticou usuário, não criou relatório e não acionou o worker de e-mail.
 - Vercel READY, zero erro/fatal do deploy na janela consultada e nenhum cluster recente. O build advertiu que `engines.node >=22.13.0` seleciona Node 26 em vez do Node 24 configurado; não bloqueou a entrega, mas deve ser fixado a uma major revisada em uma tarefa futura para evitar upgrades automáticos.
+
+## Relatórios — revisão de navegação em 27/11/2026
+
+- A lista e a edição foram separadas: cada cartão aponta para `/relatorios/[id]`, com retorno explícito à lista e suporte ao histórico do navegador.
+- Na tela do relatório, **Adicionar despesa manualmente** abre um diálogo próprio. **Adicionar despesas por IA** abre outro diálogo com upload, revisão/edição, seleção e envio ao relatório.
+- Campos monetários editáveis e valores revisados usam vírgula decimal na interface. A API continua recebendo números, preservando o contrato do banco.
+- Lint, build Next/TypeScript e teste Chromium sintético passaram sem usar credenciais ou alterar dados remotos. Publicação e smoke de produção ainda não estavam concluídos nesta captura.
 
 ## Retomada em 19/11/2026
 

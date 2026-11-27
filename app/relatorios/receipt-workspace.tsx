@@ -2,7 +2,7 @@
 
 import { type ChangeEvent, type DragEvent, useMemo, useRef, useState } from "react";
 import type { Expense } from "@/lib/expenses";
-import { hasExpenseFields, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
+import { formatBrlInput, hasExpenseFields, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { api, supabase } from "@/lib/workspace-browser";
 import styles from "./receipt-workspace.module.css";
@@ -93,9 +93,10 @@ type ReceiptWorkspaceProps = {
   initialOpen?: boolean;
   onBusyChange: (busy: boolean) => void;
   onRefresh: () => Promise<void>;
+  onAttached?: () => void;
 };
 
-export default function ReceiptWorkspace({ reportId, reportName, currency, userId, knownLinkedIds, categoryOptions, disabled, initialOpen, onBusyChange, onRefresh }: ReceiptWorkspaceProps) {
+export default function ReceiptWorkspace({ reportId, reportName, currency, userId, knownLinkedIds, categoryOptions, disabled, initialOpen, onBusyChange, onRefresh, onAttached }: ReceiptWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -417,6 +418,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
       try { await onRefresh(); } catch {
         setNotice("Despesas vinculadas. Atualize a página para vê-las no relatório.");
       }
+      onAttached?.();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível vincular as despesas.");
     } finally {
@@ -528,7 +530,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
   function exportCsv() {
     const rows = [
       ["Arquivo", "Fornecedor", "Data", "Valor", "Moeda", "Categoria", "Descrição", "Confiança", "Observações"],
-      ...expenses.map(reviewedExpense).map((row) => [row.sourceFile, row.supplier, row.date, row.amount?.toFixed(2) || "", row.currency, row.category, row.description, row.confidence, row.notes]),
+      ...expenses.map(reviewedExpense).map((row) => [row.sourceFile, row.supplier, row.date, formatBrlInput(row.amount), row.currency, row.category, row.description, row.confidence, row.notes]),
     ];
     const csv = "\uFEFF" + rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -569,7 +571,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
         {justRead.map((row) => {
           const linked = isLinked(row);
           const unavailable = linked || row.currency !== currency;
-          const amountText = amountDrafts[row.id] ?? String(row.amount ?? "");
+          const amountText = amountDrafts[row.id] ?? formatBrlInput(row.amount);
           return <div key={row.id} className={styles.expense}>
             <div className={styles.expenseHeading}>
               <label><input type="checkbox" checked={linked || (!unavailable && selectedIds.includes(row.id))} disabled={locked || unavailable} onChange={(event) => {
@@ -588,7 +590,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
             {row.notes && <p className="muted">{row.notes}</p>}
           </div>;
         })}
-        <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>Vincular {selected.length || ""} despesa(s) ao relatório</button>
+        <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>Enviar {selected.length || ""} despesa(s) ao relatório</button>
       </section>}
 
       <button type="button" className={styles.historyToggle} aria-expanded={showHistory} disabled={locked} onClick={() => {
@@ -616,7 +618,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
             <td className="source" title={row.sourceFile}><button className="sourceLink" onClick={() => openReceipt(row)}>{row.sourceFile}<span aria-hidden="true">↗</span></button></td>
             <td><input value={row.supplier} onChange={(e) => updateExpense(row.id, "supplier", e.target.value)} /></td>
             <td><input type="date" value={row.date} onChange={(e) => updateExpense(row.id, "date", e.target.value)} /></td>
-            <td><div className="moneyInput"><span>{row.currency === "BRL" ? "R$" : row.currency}</span><input inputMode="decimal" value={amountDrafts[row.id] ?? String(row.amount ?? "")} onChange={(e) => updateExpense(row.id, "amount", e.target.value)} /></div></td>
+            <td><div className="moneyInput"><span>{row.currency === "BRL" ? "R$" : row.currency}</span><input inputMode="decimal" value={amountDrafts[row.id] ?? formatBrlInput(row.amount)} onChange={(e) => updateExpense(row.id, "amount", e.target.value)} /></div></td>
             <td><select aria-label="Tipo de despesa" value={row.category} onChange={(e) => updateExpense(row.id, "category", e.target.value)}><option value="">Selecione</option>{row.category && !categoryOptions.includes(row.category) && <option disabled>{row.category}</option>}{categoryOptions.map((category) => <option key={category}>{category}</option>)}</select></td>
             <td><input value={row.description} onChange={(e) => updateExpense(row.id, "description", e.target.value)} /></td>
             <td><span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Alta" : row.confidence === "media" ? "Revisar" : "Baixa"}</span></td>

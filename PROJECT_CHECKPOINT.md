@@ -1,5 +1,17 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — nova navegação e inclusão de despesas validadas para publicação
+
+- **Atualizado:** 2026-11-27 13:03 -03:00, America/Sao_Paulo.
+- **Pedido/autorização:** corrigir o clique do relatório e publicar em produção. Cada relatório deve abrir em tela própria; despesa manual e leitura por IA devem abrir em janelas separadas; valores editáveis em reais devem usar vírgula decimal.
+- **Ambiente/base:** Local/Windows, clone isolado e limpo em `inepad-report-redesign-4055dd58bf8a4824a16882daf12711bd`, branch `codex/continuity`, base remota recebida `4dc978bb8d6e9ee2b72995cab4e77651f7691e0c`; `main` confirmada em `2dcc39ba1f1a0f0ac7e1cd2d322f9e9941f76bbb`. Checkout antigo e clone de continuidade incompleto foram preservados sem alteração.
+- **Etapa concluída:** causa comprovada: a lista selecionava o primeiro relatório automaticamente e renderizava os detalhes abaixo. O workspace foi movido para componente compartilhado, a rota `/relatorios/[id]` foi criada, os cartões viraram links e a inclusão manual/IA foi separada em diálogos. O fluxo por IA mantém revisão/edição e a ação final envia as despesas selecionadas ao relatório. Campos monetários existentes exibem `pt-BR` com vírgula, sem mudar o valor numérico enviado ao banco.
+- **Arquivos em alteração:** `app/relatorios/page.tsx`, `app/relatorios/[id]/page.tsx`, `app/relatorios/reports-workspace.tsx`, `app/relatorios/receipt-workspace.tsx`, `app/globals.css`, `lib/report-validation.ts`, `scripts/continuity-files.json` e documentação. Nenhuma migration, tabela, Auth, Storage ou dado remoto alterado.
+- **Testes:** `npm.cmd run lint` passou; build Next/TypeScript passou com configuração fictícia e rota dinâmica `ƒ /relatorios/[id]` (21/21 páginas); teste Chromium sintético passou para navegação em tela própria, retorno à lista, diálogos manual/IA, envio por IA, entrada `51,80` convertida em `51.8` e regressões anteriores. A rede de negócio externa foi bloqueada. Nenhum dado remoto foi criado ou alterado.
+- **Riscos/recuperação:** manter URLs antigas `/relatorios`; retorno disponível por link e histórico do navegador. O release só será enviado após build/lint/teste browser. Rollback do front pode apontar ao SHA `2dcc39b` sem mudança de banco.
+- **Próxima ação exata:** revisar o diff completo, publicar o código e o checkpoint em `codex/continuity`, fazer fast-forward explícito de `main`, aguardar Vercel READY e executar smoke seguro de produção sem autenticação ou criação de dados.
+- **Sincronização:** alterações ainda somente nesta árvore, sem commit ou push.
+
 ## Checkpoint atual — correção de Relatórios publicada e verificada em produção
 
 - **Atualizado:** 2026-11-22 18:40 -03:00, America/Sao_Paulo.
