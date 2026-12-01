@@ -10,8 +10,8 @@
 - **Arquivos em alteração:** migration `20261201233645`, `lib/report-validation.ts`, rotas de relatórios, workspace de Relatórios, Aprovações, CSS, testes e documentos de continuidade.
 - **Testes:** PGlite 6/6 aprovou o fluxo integral e os casos de rateio; Chromium sintético aprovou 50/50, bloqueio em 80% e edição 60/40, mantendo as regressões anteriores; lint passou; build Next/TypeScript gerou 21/21 páginas com configuração fictícia. Os ensaios não usaram rede de negócio, credencial ou dado real.
 - **Riscos/rollback:** não remover colunas ou dados existentes. Antes de qualquer aplicação remota, validar backfill, soma, RLS, projetos inativos/externos e exclusão protegida. O código só pode ir automaticamente para `codex/continuity`.
-- **Próxima ação exata:** revisar o diff final, confirmar a allowlist e a ponta remota, criar commit e publicar somente em `codex/continuity`. Aplicar a migration no Supabase e publicar em produção apenas após nova autorização explícita.
-- **Sincronização:** implementação ainda somente nesta árvore, sem commit ou push; produção permanece na revisão `36bbbd94` de 27/11.
+- **Próxima ação exata:** após autorização específica, pré-validar o Supabase compartilhado, aplicar somente a migration `20261201233645`, verificar backfill/RLS/ACL e então publicar o mesmo snapshot por fast-forward em `main`. Sem autorização, retomar deste checkpoint e não alterar produção.
+- **Sincronização:** código e documentação publicados somente em `codex/continuity` no commit `e496c6386d2dda263274b8dd6ea27b1556f2b885`; deploy automático da branch continua desativado. `main` e produção permanecem na revisão `36bbbd94` de 27/11.
 
 ## Checkpoint atual — nova navegação e inclusão de despesas publicadas
 

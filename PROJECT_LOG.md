@@ -399,3 +399,9 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 - **Interface:** criação e edição aceitam múltiplos projetos, sugerem divisão igual em centésimos e permitem edição com vírgula. Dois projetos geram 50,00/50,00; três geram 33,33/33,33/33,34. Botões de criar, salvar e enviar permanecem bloqueados fora de 100,00%. Aprovações mostra todos os projetos e percentuais.
 - **QA:** PGlite 6/6 passou, incluindo backfill, 33,33/33,33/33,34, duplicidade, soma inválida, projeto inativo, RLS e proteção contra exclusão. Chromium sintético passou para catálogo, 50/50, bloqueio em 80% e edição 60/40, além das regressões anteriores. Lint e build Next/TypeScript passaram; build gerou 21/21 páginas com variáveis fictícias.
 - **Limites:** nenhuma migration remota, dado, Auth, Storage, push à `main` ou publicação. O teste browser usou Auth/REST/RPC simulados e o SQL foi inteiramente descartável. Próximo gate é sincronizar código e checkpoint somente em `codex/continuity`; ativação no banco e produção depende de nova autorização específica.
+
+## 2026-12-01 20:57 -03:00 — Rateio sincronizado na continuidade
+
+- Publisher autorizado conferiu os 75 caminhos da allowlist, encontrou 14 alterações, recusaria segredo/arquivo privado e confirmou que a ponta remota ainda era `1f49872`. `vercel.json` mantém deploy automático desativado para a branch.
+- Commit `e496c6386d2dda263274b8dd6ea27b1556f2b885` publicado somente em `codex/continuity`. `main` permaneceu antes/depois em `36bbbd94e06a6954a950cb52346357a4dc7f2289`.
+- Nenhuma migration remota, deploy, dado, Auth ou Storage foi alterado. Próxima ação depende de autorização explícita para aplicar o SQL e publicar o front correspondente em produção, nessa ordem.
