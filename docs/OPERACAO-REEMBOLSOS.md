@@ -9,7 +9,7 @@ Em **Departamentos e cargos**, a migration `20261116181505_comprova_organization
 1. Em **Configurações → Dados da empresa**, crie a empresa. Cadastre centros de custo, projetos, formas de pagamento, categorias e regras. A configuração da moeda vale para novos relatórios; não há conversão de câmbio.
 2. Inclua os e-mails dos participantes com seus perfis. O vínculo é assumido após login com o e-mail confirmado; o INEPAD Reembolso ainda não envia e-mail de convite.
 3. Cadastre os fluxos na ordem em que os aprovadores devem decidir. Defina um fluxo padrão ou atribua fluxos aos centros de custo; o fluxo do centro tem prioridade sobre o padrão. Sem atribuição, o solicitante escolhe um fluxo ativo. A autoaprovação fica bloqueada por padrão.
-4. A página inicial abre em **Relatórios**. Crie um rascunho e abra seu cartão para entrar na tela própria do relatório. Use **Adicionar despesa manualmente** para abrir o formulário em uma janela separada. Em **Adicionar despesas por IA**, escolha os arquivos, revise ou edite os dados lidos, selecione os itens e envie as despesas ao relatório. Essa inclusão não envia o relatório para aprovação.
+4. A página inicial abre em **Relatórios**. Crie um rascunho escolhendo um ou mais projetos. Ao selecionar vários, o sistema sugere uma divisão igual; quando a divisão exata gera centésimo restante, ele é atribuído ao último projeto (por exemplo, 33,33% + 33,33% + 33,34%). Os percentuais podem ser alterados, mas salvar e enviar ficam bloqueados até a soma voltar a 100,00%. Abra o cartão para entrar na tela própria do relatório. Use **Adicionar despesa manualmente** para abrir o formulário em uma janela separada. Em **Adicionar despesas por IA**, escolha os arquivos, revise ou edite os dados lidos, selecione os itens e envie as despesas ao relatório. Essa inclusão não envia o relatório para aprovação.
 5. Em **Aprovações**, cada aprovador confere as despesas e os comprovantes e decide sua etapa. Uma rejeição exige motivo e devolve o relatório para correção. Um novo envio começa na primeira etapa. O autor ou administrador pode retirar um relatório que ainda esteja em aprovação sem apagar as decisões já tomadas.
 6. Depois da última aprovação, o Financeiro ou administrador pode marcar como pago. Isso registra o pagamento; não movimenta dinheiro.
 
@@ -17,6 +17,7 @@ Em **Departamentos e cargos**, a migration `20261116181505_comprova_organization
 
 - A leitura automática fica dentro do relatório editável. Categorias da empresa aparecem no lançamento manual; a classificação automática não é treinada por empresa. O painel de leitura também dá acesso ao histórico e à exportação dos comprovantes existentes.
 - A decisão é sobre o relatório inteiro e as etapas são sequenciais. Ainda não há aprovação por despesa, delegação nem notificações por e-mail. Se o acesso de um aprovador for desativado, o administrador pode retirar relatórios pendentes e corrigir o roteamento antes do reenvio.
+- O rateio entre projetos é informativo sobre a destinação do valor total do relatório. Ele não divide cada despesa em registros separados nem faz lançamento contábil automático.
 - Conta Azul, cartões, adiantamentos e gestão de viagens não fazem parte desta entrega.
 
 ## Testes e publicação

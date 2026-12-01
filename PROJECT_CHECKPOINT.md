@@ -1,5 +1,18 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — rateio de relatório entre projetos (validado localmente)
+
+- **Atualizado:** 2026-12-01 20:54 -03:00, America/Sao_Paulo.
+- **Pedido:** permitir selecionar vários projetos no relatório, sugerir divisão percentual igual, aceitar edição manual e exigir soma exata de 100%.
+- **Ambiente/base:** Local/Windows, clone isolado `inepad-project-split-20261201`, branch `codex/continuity`, base remota confirmada `1f498721e75ad876611fd709ed110638d689f423`; `main=36bbbd94e06a6954a950cb52346357a4dc7f2289`. Checkout antigo do OneDrive preservado sem alterações.
+- **Decisão de arquitetura:** migration aditiva no schema `comprova`, com tabela de rateios vinculada ao relatório/projeto, backfill de relatórios existentes em 100%, RLS e escrita transacional por RPC. O campo legado `reports.project_id` será mantido como projeto principal para compatibilidade.
+- **Etapa concluída:** migration aditiva escrita com backfill, RLS, compatibilidade legada, RPC transacional e validação na submissão; APIs POST/PATCH e leitura adaptadas; formulário permite múltipla seleção, sugestão igual, edição e bloqueio fora de 100%; Aprovações exibe o rateio.
+- **Arquivos em alteração:** migration `20261201233645`, `lib/report-validation.ts`, rotas de relatórios, workspace de Relatórios, Aprovações, CSS, testes e documentos de continuidade.
+- **Testes:** PGlite 6/6 aprovou o fluxo integral e os casos de rateio; Chromium sintético aprovou 50/50, bloqueio em 80% e edição 60/40, mantendo as regressões anteriores; lint passou; build Next/TypeScript gerou 21/21 páginas com configuração fictícia. Os ensaios não usaram rede de negócio, credencial ou dado real.
+- **Riscos/rollback:** não remover colunas ou dados existentes. Antes de qualquer aplicação remota, validar backfill, soma, RLS, projetos inativos/externos e exclusão protegida. O código só pode ir automaticamente para `codex/continuity`.
+- **Próxima ação exata:** revisar o diff final, confirmar a allowlist e a ponta remota, criar commit e publicar somente em `codex/continuity`. Aplicar a migration no Supabase e publicar em produção apenas após nova autorização explícita.
+- **Sincronização:** implementação ainda somente nesta árvore, sem commit ou push; produção permanece na revisão `36bbbd94` de 27/11.
+
 ## Checkpoint atual — nova navegação e inclusão de despesas publicadas
 
 - **Atualizado:** 2026-11-27 13:03 -03:00, America/Sao_Paulo.

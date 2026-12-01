@@ -385,3 +385,17 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 - Deploy Git `dpl_D4tJNk7SWpX9Yv7FZ3GyP49pn8C4` confirmado READY/production, branch `main`, SHA e repositório corretos, alias final ativo e sem erro de alias.
 - Smoke público seguro: `/relatorios` 200; rota dinâmica `/relatorios/<id>` 200; `/api/reports` sem sessão 401 com `Sessão inválida.`. Nenhum error/fatal do novo deployment nos 15 minutos consultados.
 - Não foi usada sessão real, não foram criadas despesas ou relatórios e não houve upload, e-mail, migration, alteração de Auth, Storage ou dados. Homologação autenticada pelo usuário é a próxima validação.
+
+## 2026-12-01 20:38 -03:00 — Iniciado rateio entre projetos
+
+- Pedido recebido para permitir múltiplos projetos por relatório, com sugestão de divisão igual e soma obrigatória de 100%.
+- O checkout antigo do OneDrive está desatualizado e sujo; foi preservado. Trabalho iniciado em clone limpo de `codex/continuity=1f49872`, com `main=36bbbd9` confirmada remotamente.
+- Decisão preliminar: tabela aditiva de rateios no schema `comprova`, backfill 100% dos relatórios existentes e manutenção de `reports.project_id` para compatibilidade. Sugestões fracionárias distribuem o centésimo restante para fechar exatamente 100%.
+- Supabase CLI 2.109.1 criou `20261201233645_report_project_allocations.sql`. Nenhum SQL remoto, dado, Auth, Storage, push à main ou deploy foi executado.
+
+## 2026-12-01 20:54 -03:00 — Rateio entre projetos validado localmente
+
+- **Implementação:** `comprova.report_projects` guarda projeto, percentual e ordem. Relatórios antigos recebem 100% no projeto legado. Nova RPC grava rascunho e rateio na mesma transação; submissão valida projetos ativos da empresa e soma exata de 100%. Escrita direta do rateio continua revogada e a leitura segue o acesso ao relatório pai.
+- **Interface:** criação e edição aceitam múltiplos projetos, sugerem divisão igual em centésimos e permitem edição com vírgula. Dois projetos geram 50,00/50,00; três geram 33,33/33,33/33,34. Botões de criar, salvar e enviar permanecem bloqueados fora de 100,00%. Aprovações mostra todos os projetos e percentuais.
+- **QA:** PGlite 6/6 passou, incluindo backfill, 33,33/33,33/33,34, duplicidade, soma inválida, projeto inativo, RLS e proteção contra exclusão. Chromium sintético passou para catálogo, 50/50, bloqueio em 80% e edição 60/40, além das regressões anteriores. Lint e build Next/TypeScript passaram; build gerou 21/21 páginas com variáveis fictícias.
+- **Limites:** nenhuma migration remota, dado, Auth, Storage, push à `main` ou publicação. O teste browser usou Auth/REST/RPC simulados e o SQL foi inteiramente descartável. Próximo gate é sincronizar código e checkpoint somente em `codex/continuity`; ativação no banco e produção depende de nova autorização específica.

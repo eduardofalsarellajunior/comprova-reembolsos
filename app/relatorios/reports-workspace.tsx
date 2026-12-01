@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, CatalogItem, Company, loadMyCompanies, Member, money, supabase } from "@/lib/workspace-browser";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
-import { formatBrlInput, hasExpenseFields, parsePositiveBrl, REPORT_CURRENCY, validExpenseDescription } from "@/lib/report-validation";
+import { equalProjectAllocations, formatBrlInput, formatPercentageInput, hasExpenseFields, normalizeProjectAllocations, parseAllocationPercentage, parsePositiveBrl, REPORT_CURRENCY, validExpenseDescription } from "@/lib/report-validation";
 import ReceiptWorkspace from "./receipt-workspace";
 
 type Report = {
@@ -17,6 +17,7 @@ type Report = {
   report_code: string | null; submitted_at: string | null;
   report_expenses: { expense_id: string; position: number }[];
   projects?: { name: string } | null;
+  report_projects?: { project_id: string; allocation_percentage: number | string; position: number; projects?: { name: string } | null }[];
   payment_methods?: { name: string } | null;
 };
 type Expense = {
@@ -25,11 +26,23 @@ type Expense = {
   amount: number | string | null; currency: string; category: string; description: string;
   receipts: { file_name: string; storage_path: string } | null;
 };
-type Form = { name: string; description: string; notes: string; projectId: string; paymentMethodId: string };
-const emptyForm: Form = { name: "", description: "", notes: "", projectId: "", paymentMethodId: "" };
+type ProjectAllocationForm = { projectId: string; percentage: string };
+type Form = { name: string; description: string; notes: string; projectAllocations: ProjectAllocationForm[]; paymentMethodId: string };
+const emptyForm: Form = { name: "", description: "", notes: "", projectAllocations: [], paymentMethodId: "" };
 const emptyManual = { supplier: "", date: "", amount: "", category: "", description: "" };
 const statusLabels: Record<string, string> = { draft: "Rascunho", rejected: "Rejeitado", submitted: "Em aprovação", approved: "Aprovado", paid: "Pago", cancelled: "Cancelado" };
-function formFromReport(report: Report): Form { return { name: report.name, description: report.description, notes: report.notes, projectId: report.project_id || "", paymentMethodId: report.payment_method_id || "" }; }
+function formFromReport(report: Report): Form {
+  const saved = [...(report.report_projects || [])].sort((a, b) => a.position - b.position);
+  return {
+    name: report.name,
+    description: report.description,
+    notes: report.notes,
+    projectAllocations: saved.length
+      ? saved.map((item) => ({ projectId: item.project_id, percentage: formatPercentageInput(item.allocation_percentage) }))
+      : report.project_id ? [{ projectId: report.project_id, percentage: "100,00" }] : [],
+    paymentMethodId: report.payment_method_id || "",
+  };
+}
 
 export default function ReportsWorkspace({ reportId = "" }: { reportId?: string }) {
   const router = useRouter();
@@ -69,7 +82,12 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const allExpensesLoaded = !!activeReport?.report_expenses.length && reportExpenses.length === activeReport.report_expenses.length;
   const canMarkPaid = !!activeReport && activeReport.status === "approved" && ["admin", "finance"].includes(companies.find((entry) => entry.company.id === companyId)?.role || "");
   const allExpensesValid = allExpensesLoaded && reportExpenses.every(hasExpenseFields);
-  const validForm = (form: Form) => !!form.name.trim() && projects.some((item) => item.id === form.projectId) && methods.some((item) => item.id === form.paymentMethodId);
+  const validForm = (form: Form) => {
+    const allocations = normalizeProjectAllocations(form.projectAllocations);
+    return !!form.name.trim() && !!allocations
+      && allocations.every((allocation) => projects.some((item) => item.id === allocation.projectId))
+      && methods.some((item) => item.id === form.paymentMethodId);
+  };
 
   const refreshData = useCallback(async (id: string) => {
     const [reportPayload, expenseResult, memberResult, projectResult, methodResult, categoryResult] = await Promise.all([
@@ -133,7 +151,34 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
     if (activeReport) setEditOverride({ reportId: activeReport.id, form });
   }
 
-  function payload(form: Form) { return { name: form.name.trim(), description: form.description.trim(), notes: form.notes.trim(), projectId: form.projectId, paymentMethodId: form.paymentMethodId }; }
+  function payload(form: Form) {
+    return {
+      name: form.name.trim(), description: form.description.trim(), notes: form.notes.trim(),
+      projects: normalizeProjectAllocations(form.projectAllocations), paymentMethodId: form.paymentMethodId,
+    };
+  }
+
+  function toggleProject(form: Form, projectId: string, selected: boolean) {
+    const ids = selected
+      ? [...form.projectAllocations.map((item) => item.projectId), projectId]
+      : form.projectAllocations.map((item) => item.projectId).filter((id) => id !== projectId);
+    return { ...form, projectAllocations: equalProjectAllocations(ids) };
+  }
+
+  function changeProjectPercentage(form: Form, projectId: string, percentage: string) {
+    return { ...form, projectAllocations: form.projectAllocations.map((item) => item.projectId === projectId ? { ...item, percentage } : item) };
+  }
+
+  function allocationTotal(form: Form) {
+    return form.projectAllocations.reduce((total, item) => total + Math.round((parseAllocationPercentage(item.percentage) || 0) * 100), 0) / 100;
+  }
+
+  function allocationName(projectId: string) {
+    return projects.find((item) => item.id === projectId)?.name
+      || activeReport?.report_projects?.find((item) => item.project_id === projectId)?.projects?.name
+      || (activeReport?.project_id === projectId ? activeReport.projects?.name : null)
+      || "Projeto anterior indisponível";
+  }
 
   async function createReport() {
     if (!validForm(newForm)) return;
@@ -235,11 +280,25 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   }
 
   function reportFields(form: Form, setForm: (form: Form) => void, disabled = false) {
+    const total = allocationTotal(form);
     return <div className="settingsGrid">
       <label>Nome do relatório<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} disabled={disabled} placeholder="Ex.: Visita ao cliente — novembro" /></label>
       <label>Descrição<input value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} disabled={disabled} placeholder="Finalidade da viagem ou evento" /></label>
-      <label>Projeto<select required value={form.projectId} onChange={(event) => setForm({ ...form, projectId: event.target.value })} disabled={disabled}><option value="">Selecione um projeto</option>{form.projectId && !projects.some((item) => item.id === form.projectId) && <option value={form.projectId} disabled>{activeReport?.projects?.name || "Projeto anterior indisponível"}</option>}{projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Forma de pagamento<select required value={form.paymentMethodId} onChange={(event) => setForm({ ...form, paymentMethodId: event.target.value })} disabled={disabled}><option value="">Selecione uma forma de pagamento</option>{form.paymentMethodId && !methods.some((item) => item.id === form.paymentMethodId) && <option value={form.paymentMethodId} disabled>{activeReport?.payment_methods?.name || "Forma anterior indisponível"}</option>}{methods.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <fieldset className="wideField reportProjectField" disabled={disabled}>
+        <legend>Projetos</legend>
+        <p className="muted">Selecione um ou mais projetos. Ao alterar a seleção, o sistema sugere uma divisão igual.</p>
+        <div className="reportProjectOptions">{projects.map((project) => {
+          const checked = form.projectAllocations.some((item) => item.projectId === project.id);
+          return <label key={project.id}><input type="checkbox" checked={checked} onChange={(event) => setForm(toggleProject(form, project.id, event.target.checked))} />{project.name}</label>;
+        })}</div>
+        {!!form.projectAllocations.length && <div className="reportAllocationList">{form.projectAllocations.map((allocation) => <div className="reportAllocationRow" key={allocation.projectId}>
+          <span>{allocationName(allocation.projectId)}</span>
+          <label><span className="srOnly">Percentual de {allocationName(allocation.projectId)}</span><input inputMode="decimal" value={allocation.percentage} onChange={(event) => setForm(changeProjectPercentage(form, allocation.projectId, event.target.value))} onBlur={(event) => { const parsed = parseAllocationPercentage(event.target.value); if (parsed !== null) setForm(changeProjectPercentage(form, allocation.projectId, formatPercentageInput(parsed))); }} aria-invalid={parseAllocationPercentage(allocation.percentage) === null} /><b>%</b></label>
+          {!projects.some((item) => item.id === allocation.projectId) && !disabled && <button type="button" onClick={() => setForm(toggleProject(form, allocation.projectId, false))}>Remover</button>}
+        </div>)}</div>}
+        <p className={Math.abs(total - 100) < 0.001 ? "allocationTotal allocationTotalValid" : "allocationTotal allocationTotalInvalid"}>Total: {formatPercentageInput(total)}% {Math.abs(total - 100) < 0.001 ? "— divisão válida" : "— deve somar 100,00%"}</p>
+      </fieldset>
       <label className="wideField">Observações<textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} disabled={disabled} placeholder="Informações úteis para quem vai aprovar" /></label>
     </div>;
   }

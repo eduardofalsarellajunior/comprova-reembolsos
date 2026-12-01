@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { approvalEmailMessage, authorizedEmailDispatcher, createEmailProvider, dispatchApprovalEmailBatch, dispatchConfiguredApprovalEmails } from "../lib/email-server.ts";
-import { hasExpenseFields, isReportDate, parsePositiveBrl } from "../lib/report-validation.ts";
+import { equalProjectAllocations, hasExpenseFields, isReportDate, normalizeProjectAllocations, parsePositiveBrl } from "../lib/report-validation.ts";
 
 const { PGlite } = await import(process.env.COMPROVA_PGLITE_MODULE || "@electric-sql/pglite");
 const [admin, employee, reviewer, outsider] = [1,2,3,4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
@@ -54,13 +54,14 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await as(employee);
     const legacy = await val("insert into comprova.reports(owner_id,company_id,name,currency,cost_center_id) values($1,$2,'USD history','USD',$3) returning id",employee,company,legacyCenter);
     await db.exec("reset role");
-    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql"]) await migration(file);
+    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql"]) await migration(file);
     await as(admin);
     const member = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,employee);
     const approver = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,reviewer);
     const ownerMember = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,admin);
     const project = await val("select comprova.save_managed_project($1,null,'Active','','',true,$2::uuid[])",company,[member]);
     const availableProject = await val("select comprova.save_managed_project($1,null,'Not linked','','',true,'{}'::uuid[])",company);
+    const thirdProject = await val("select comprova.save_managed_project($1,null,'Third','','',true,'{}'::uuid[])",company);
     const inactiveProject = await val("select comprova.save_managed_project($1,null,'Inactive','','',false,'{}'::uuid[])",company);
     await as(outsider);
     const foreignCompany = await val("select comprova.create_company('QA foreign reporting')");
@@ -81,6 +82,34 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await assert.rejects(createReport("BRL",foreignProject),/projeto ativo/);
     await assert.rejects(createReport("BRL",project,null),/pagamento ativa/);
     const report = await createReport();
+    assert.equal(await val("select allocation_percentage::text from comprova.report_projects where report_id=$1",report),"100.00", "escrita legada recebe rateio integral");
+    const splitReport = await createReport();
+    const split = JSON.stringify([
+      {projectId:project,percentage:33.33},
+      {projectId:availableProject,percentage:33.33},
+      {projectId:thirdProject,percentage:33.34},
+    ]);
+    await val("select comprova.save_report_draft($1,$2,'Rateio','',null,null,'',$3,$4::jsonb)",splitReport,company,payment,split);
+    assert.equal(await val("select sum(allocation_percentage)::text from comprova.report_projects where report_id=$1",splitReport),"100.00");
+    assert.deepEqual((await q("select allocation_percentage::text from comprova.report_projects where report_id=$1 order by position",splitReport)).rows.map(row=>row.allocation_percentage),["33.33","33.33","33.34"]);
+    await assert.rejects(
+      val("select comprova.save_report_draft($1,$2,'Rateio inválido','',null,null,'',$3,$4::jsonb)",splitReport,company,payment,JSON.stringify([{projectId:project,percentage:60},{projectId:availableProject,percentage:30}])),
+      /100/
+    );
+    await assert.rejects(
+      val("select comprova.save_report_draft($1,$2,'Duplicado','',null,null,'',$3,$4::jsonb)",splitReport,company,payment,JSON.stringify([{projectId:project,percentage:50},{projectId:project,percentage:50}])),
+      /apenas uma vez/
+    );
+    await assert.rejects(
+      val("select comprova.save_report_draft($1,$2,'Inativo','',null,null,'',$3,$4::jsonb)",splitReport,company,payment,JSON.stringify([{projectId:inactiveProject,percentage:100}])),
+      /projetos ativos/
+    );
+    await assert.rejects(q("delete from comprova.report_projects where report_id=$1",splitReport),/permission denied/);
+    await as(outsider);
+    assert.equal(await val("select count(*)::int from comprova.report_projects where report_id=$1",splitReport),0,"RLS não expõe rateio de outra empresa");
+    await as(admin);
+    await assert.rejects(q("select comprova.delete_managed_project($1,$2)",company,thirdProject),/relatórios/);
+    await as(employee);
     await assert.rejects(q("update comprova.reports set cost_center_id=$1 where id=$2",legacyCenter,report),/não centro de custo/);
     for (const amount of [0,-1,0.001,"NaN","Infinity",1000000000]) await assert.rejects(manual(report,amount),/positivo/);
     for (const description of ["","   ","a".repeat(1001)]) await assert.rejects(manual(report,25,description),/descrição/);
@@ -199,7 +228,7 @@ test("provider idempotency conflicts retry only concurrent requests with the sam
   }
 });
 
-test("strict numeric cents, required description/BRL and report dates", () => {
+test("strict numeric cents, required description/BRL, report dates and project splits", () => {
   for (const amount of [0,-1,0.001,NaN,Infinity,1000000000]) assert.equal(parsePositiveBrl(amount),null);
   assert.equal(parsePositiveBrl("1.234,56"),1234.56);
   assert.equal(hasExpenseFields({amount:"1.234",description:"ok",currency:"BRL"}),false);
@@ -207,4 +236,12 @@ test("strict numeric cents, required description/BRL and report dates", () => {
   assert.equal(hasExpenseFields({amount:1,description:" ",currency:"BRL"}),false);
   assert.equal(isReportDate("2026-02-30"),false);
   assert.equal(isReportDate("2026-11-17"),true);
+  const three = equalProjectAllocations([
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000002",
+    "10000000-0000-4000-8000-000000000003",
+  ]);
+  assert.deepEqual(three.map((item) => item.percentage),["33,33","33,33","33,34"]);
+  assert.equal(normalizeProjectAllocations(three)?.reduce((sum,item)=>sum+item.percentage,0),100);
+  assert.equal(normalizeProjectAllocations([{projectId:three[0].projectId,percentage:"50,00"},{projectId:three[1].projectId,percentage:"40,00"}]),null);
 });
