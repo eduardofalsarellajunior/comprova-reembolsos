@@ -1,8 +1,8 @@
 # INEPAD Reembolso — checkpoint de retomada
 
-## Checkpoint atual — rateio de relatório entre projetos (validado localmente)
+## Checkpoint atual — rateio de relatório entre projetos (publicado)
 
-- **Atualizado:** 2026-12-01 20:54 -03:00, America/Sao_Paulo.
+- **Atualizado:** 2026-12-02 09:00 -03:00, America/Sao_Paulo.
 - **Pedido:** permitir selecionar vários projetos no relatório, sugerir divisão percentual igual, aceitar edição manual e exigir soma exata de 100%.
 - **Ambiente/base:** Local/Windows, clone isolado `inepad-project-split-20261201`, branch `codex/continuity`, base remota confirmada `1f498721e75ad876611fd709ed110638d689f423`; `main=36bbbd94e06a6954a950cb52346357a4dc7f2289`. Checkout antigo do OneDrive preservado sem alterações.
 - **Decisão de arquitetura:** migration aditiva no schema `comprova`, com tabela de rateios vinculada ao relatório/projeto, backfill de relatórios existentes em 100%, RLS e escrita transacional por RPC. O campo legado `reports.project_id` será mantido como projeto principal para compatibilidade.
@@ -10,8 +10,10 @@
 - **Arquivos em alteração:** migration `20261201233645`, `lib/report-validation.ts`, rotas de relatórios, workspace de Relatórios, Aprovações, CSS, testes e documentos de continuidade.
 - **Testes:** PGlite 6/6 aprovou o fluxo integral e os casos de rateio; Chromium sintético aprovou 50/50, bloqueio em 80% e edição 60/40, mantendo as regressões anteriores; lint passou; build Next/TypeScript gerou 21/21 páginas com configuração fictícia. Os ensaios não usaram rede de negócio, credencial ou dado real.
 - **Riscos/rollback:** não remover colunas ou dados existentes. Antes de qualquer aplicação remota, validar backfill, soma, RLS, projetos inativos/externos e exclusão protegida. O código só pode ir automaticamente para `codex/continuity`.
-- **Próxima ação exata:** após autorização específica, pré-validar o Supabase compartilhado, aplicar somente a migration `20261201233645`, verificar backfill/RLS/ACL e então publicar o mesmo snapshot por fast-forward em `main`. Sem autorização, retomar deste checkpoint e não alterar produção.
-- **Sincronização:** código e documentação publicados somente em `codex/continuity` no commit `e496c6386d2dda263274b8dd6ea27b1556f2b885`; deploy automático da branch continua desativado. `main` e produção permanecem na revisão `36bbbd94` de 27/11.
+- **Produção:** migration remota `20261202115714` aplicada ao projeto `xammlyxakxrysjrzdbeq`; RLS/ACL/funções/triggers verificados. `main` recebeu fast-forward para `0ffb127dcf28cc2e3197e054d1d1944119a5debb`; deployment Vercel `dpl_CFTCzj3qecF2fy9kysnZQwNjyFf2` está READY e com alias final ativo.
+- **Smoke:** Relatórios e a rota individual responderam 200; API sem sessão respondeu 401. Bundle contém a seleção múltipla e o bloqueio fora de 100%. Zero error/fatal na janela de 15 minutos; nenhum drain configurado. Não foi criado relatório, despesa, usuário ou arquivo real.
+- **Próxima ação exata:** homologar autenticado criando um rascunho controlado com dois projetos, confirmar 50/50, alterar para 60/40, salvar e conferir a tela de Aprovações. Essa ação cria dado real e deve ser feita pelo usuário ou mediante autorização específica.
+- **Sincronização:** código de produção e `main` em `0ffb127`; este registro pós-publicação será transferido somente para `codex/continuity`, sem novo deploy.
 
 ## Checkpoint atual — nova navegação e inclusão de despesas publicadas
 

@@ -1,8 +1,8 @@
 # INEPAD Reembolso — estado do projeto
 
-**Referência:** nova navegação de Relatórios e inclusão de despesas publicadas e verificadas em 27/11/2026, 13:37 -03:00 (America/Sao_Paulo). Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+**Referência:** rateio entre vários projetos publicado e verificado em 02/12/2026, 09:00 -03:00 (America/Sao_Paulo). Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
-**Em preparação na continuidade (não publicado):** seleção de múltiplos projetos por relatório, sugestão de divisão igual, edição em padrão brasileiro e soma obrigatória de 100,00%. A migration aditiva `20261201233645_report_project_allocations.sql` cria o rateio no schema `comprova`, preserva `reports.project_id` como projeto principal e retropreenche relatórios existentes com 100%. SQL descartável, lint, build e Chromium sintético passaram; nenhuma migration remota, push à `main` ou publicação foi feita.
+**Publicado:** seleção de múltiplos projetos por relatório, sugestão de divisão igual, edição em padrão brasileiro e soma obrigatória de 100,00%. A migration local `20261201233645_report_project_allocations.sql`, registrada remotamente como `20261202115714`, cria o rateio no schema `comprova`, preserva `reports.project_id` como projeto principal e retropreenche relatórios existentes com 100%. Produção usa `main=0ffb127dcf28cc2e3197e054d1d1944119a5debb`, deployment `dpl_CFTCzj3qecF2fy9kysnZQwNjyFf2` READY.
 
 ## Produto e repositório
 
@@ -77,12 +77,13 @@
 - Campos monetários editáveis e valores revisados usam vírgula decimal na interface. A API continua recebendo números, preservando o contrato do banco.
 - Lint, build Next/TypeScript e teste Chromium sintético passaram sem usar credenciais ou alterar dados remotos. Produção confirmou as duas rotas com 200, API sem sessão com 401 e nenhum error/fatal no novo deployment durante o smoke.
 
-## Relatórios — rateio entre projetos em preparação em 01/12/2026
+## Relatórios — rateio entre projetos publicado em 02/12/2026
 
 - Um relatório pode selecionar de um a cem projetos ativos da própria empresa. A interface sugere rateio igual e distribui o centésimo restante para fechar exatamente 100,00%; o usuário pode editar cada percentual.
 - Criação, gravação e envio ficam bloqueados quando faltam projetos, há percentual inválido, projeto inativo ou a soma não é 100,00%. A API repete a validação e a RPC faz a gravação atômica.
 - Relatórios legados recebem 100% no projeto já existente. `reports.project_id` continua como primeiro projeto para preservar integrações e consultas antigas; o detalhamento fica em `comprova.report_projects` com RLS.
-- O ensaio descartável aprovou o backfill, 33,33/33,33/33,34, negação de somas incorretas, duplicados, projeto inativo, leitura externa e exclusão de projeto referenciado. Chromium aprovou 50/50, bloqueio em 80% e edição 60/40. Produção permanece na revisão de 27/11.
+- O ensaio descartável aprovou o backfill, 33,33/33,33/33,34, negação de somas incorretas, duplicados, projeto inativo, leitura externa e exclusão de projeto referenciado. Chromium aprovou 50/50, bloqueio em 80% e edição 60/40.
+- A migration remota foi conferida com RLS, uma política de leitura, `anon` sem acesso, `authenticated` sem escrita direta e RPC transacional autorizada. O deploy Git ficou READY, o smoke público aprovou as rotas e a proteção 401; o bundle final contém o seletor múltiplo e a mensagem de soma exata. Nenhum erro/fatal apareceu na janela observada e não há drain configurado.
 
 ## Retomada em 19/11/2026
 
