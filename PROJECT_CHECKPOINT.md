@@ -1,5 +1,16 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — correção do carregamento de Relatórios validada localmente
+
+- **Atualizado:** 2026-12-14 11:39 -03:00, America/Sao_Paulo.
+- **Pedido/autorização:** seguir para a próxima etapa e homologar o rateio multiprojeto em produção. Durante a homologação, o usuário também informou que as formas de pagamento cadastradas não apareciam.
+- **Falha reproduzida:** a sessão real `eduardo@inepad.com.br` abriu Relatórios, mas a tela mostrou `Não foi possível carregar os relatórios`, zero projetos e nenhuma forma de pagamento. Nenhum rascunho ou despesa foi criado.
+- **Causa comprovada:** logs do Supabase registraram HTTP 300 na consulta REST de `reports`. A tabela associativa `report_projects` tornou ambígua a relação automática `reports -> projects`; projetos e formas de pagamento respondiam 200 separadamente, mas o `Promise.all` descartava todos os resultados quando `/api/reports` falhava.
+- **Correção local:** as relações PostgREST foram qualificadas pelos nomes reais das FKs em lista e detalhe. O carregamento do workspace agora preserva projetos, formas de pagamento e categorias quando somente a lista de relatórios falhar. Foi adicionado teste de regressão e o manifesto de continuidade foi atualizado.
+- **Arquivos alterados:** `app/api/reports/route.ts`, `app/api/reports/[id]/route.ts`, `app/relatorios/reports-workspace.tsx`, `tests/reports-query.test.mjs`, `scripts/continuity-files.json` e documentação de continuidade.
+- **Validação concluída:** teste específico 2/2, ESLint integral, build Next/TypeScript com 21/21 páginas e regressão Chromium sintética passaram. O browser fictício confirmou catálogo de pagamento, projetos ativos, rateio, bloqueio fora de 100% e regressões anteriores, sem rede de negócio. O primeiro build sem `.env` falhou somente pela configuração ausente; o build com valores fictícios passou. O primeiro Chromium foi bloqueado pelo sandbox e passou isoladamente fora dele.
+- **Próxima ação exata:** revisar o diff, criar checkpoint em `codex/continuity` e solicitar/confimar a publicação da correção em `main`/produção. Depois repetir a homologação autenticada sem enviar o relatório para aprovação.
+
 ## Checkpoint atual — rateio de relatório entre projetos (publicado)
 
 - **Atualizado:** 2026-12-02 09:00 -03:00, America/Sao_Paulo.

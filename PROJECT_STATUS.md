@@ -1,16 +1,18 @@
 # INEPAD Reembolso — estado do projeto
 
-**Referência:** rateio entre vários projetos publicado e verificado em 02/12/2026, 09:00 -03:00 (America/Sao_Paulo). Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+**Referência:** em 14/12/2026 foi diagnosticada e corrigida localmente a falha que escondia relatórios, projetos e formas de pagamento após o rateio multiprojeto. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
 **Publicado:** seleção de múltiplos projetos por relatório, sugestão de divisão igual, edição em padrão brasileiro e soma obrigatória de 100,00%. A migration local `20261201233645_report_project_allocations.sql`, registrada remotamente como `20261202115714`, cria o rateio no schema `comprova`, preserva `reports.project_id` como projeto principal e retropreenche relatórios existentes com 100%. Produção usa `main=0ffb127dcf28cc2e3197e054d1d1944119a5debb`, deployment `dpl_CFTCzj3qecF2fy9kysnZQwNjyFf2` READY.
+
+**Correção validada, ainda não publicada:** a relação automática `reports -> projects` ficou ambígua no PostgREST depois da tabela `report_projects`, fazendo `/api/reports` retornar HTTP 300. As consultas agora usam os nomes explícitos das FKs, e o workspace preserva os catálogos quando somente a lista de relatórios falha. Teste específico, lint, build 21/21 e regressão Chromium sintética passaram.
 
 ## Produto e repositório
 
 - **Produto:** INEPAD Reembolso (antigo COMPROVA); relatórios, leitura de comprovantes e fluxo de aprovação por empresa. A nova marca está no ar; repositório, domínio de produção e nomes dos recursos existentes não mudaram.
 - **Repositório:** [eduardofalsarellajunior/comprova-reembolsos](https://github.com/eduardofalsarellajunior/comprova-reembolsos).
-- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `36bbbd94e06a6954a950cb52346357a4dc7f2289`, deploy Vercel `dpl_D4tJNk7SWpX9Yv7FZ3GyP49pn8C4` READY/production, Next.js, alias final sem erro.
+- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `0ffb127dcf28cc2e3197e054d1d1944119a5debb`, deploy Vercel `dpl_CFTCzj3qecF2fy9kysnZQwNjyFf2` READY/production. A correção de carregamento acima ainda não está nesse deploy.
 - **Correção publicada:** Relatórios não exibem início/fim do período e mostram todos os projetos ativos da própria empresa, sem exigir `project_members`. Colunas e datas históricas foram preservadas. A migration correspondente está no histórico remoto como `20261122213236`.
-- **GitHub:** `main = 2dcc39ba1f1a0f0ac7e1cd2d322f9e9941f76bbb` no snapshot funcional. `codex/continuity` contém o mesmo código e recebe o registro pós-deploy em commit documental posterior, sem novo build de produção.
+- **GitHub antes desta correção:** `main = 0ffb127dcf28cc2e3197e054d1d1944119a5debb`; `codex/continuity = cd3e289e16f846b931189d451641054ee03312af`, um commit documental à frente.
 - **Checkout local atual:** Local/Windows, clone separado limpo no Temp em `inepad-continuity-aeecc6120fcb463fbdb9d13bed96d749`, branch `codex/continuity`. O checkout OneDrive antigo em `codex/comprova-v1-preview` / `477aecf` foi preservado; não copiar seus arquivos sobre as correções mais recentes.
 - **Transferência entre contas:** usar a ponta remota de `codex/continuity` e o checkpoint mais recente. A antiga [branch codex/comprova-handoff](https://github.com/eduardofalsarellajunior/comprova-reembolsos/tree/codex/comprova-handoff), SHA `2ae7d6a`, contém somente documentação histórica; a produção continua separada em `main`.
 

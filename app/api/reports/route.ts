@@ -15,7 +15,7 @@ async function authenticated(request: Request) {
 export async function GET(request: Request) {
   const { supabase, user } = await authenticated(request);
   if (!supabase || !user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
-  const { data, error } = await supabase.from("reports").select("*, report_expenses(expense_id, position), projects(name), report_projects(project_id, allocation_percentage, position, projects(name)), payment_methods(name)").order("updated_at", { ascending: false });
+  const { data, error } = await supabase.from("reports").select("*, report_expenses(expense_id, position), projects!reports_project_id_fkey(name), report_projects(project_id, allocation_percentage, position, projects!report_projects_project_id_fkey(name)), payment_methods!reports_payment_method_id_fkey(name)").order("updated_at", { ascending: false });
   if (error) return NextResponse.json({ error: "Não foi possível carregar os relatórios." }, { status: 500 });
   return NextResponse.json({ reports: data || [] });
 }

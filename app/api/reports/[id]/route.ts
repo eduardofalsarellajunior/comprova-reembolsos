@@ -16,7 +16,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { supabase, user } = await getContext(request);
   if (!supabase || !user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
   const { id } = await context.params;
-  const { data, error } = await supabase.from("reports").select("*, report_expenses(expense_id, position), report_projects(project_id, allocation_percentage, position, projects(name))").eq("id", id).single();
+  const { data, error } = await supabase.from("reports").select("*, report_expenses(expense_id, position), report_projects(project_id, allocation_percentage, position, projects!report_projects_project_id_fkey(name))").eq("id", id).single();
   if (error || !data) return NextResponse.json({ error: "Relatório não encontrado." }, { status: 404 });
   return NextResponse.json({ report: data });
 }

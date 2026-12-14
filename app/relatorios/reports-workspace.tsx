@@ -90,8 +90,13 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   };
 
   const refreshData = useCallback(async (id: string) => {
-    const [reportPayload, expenseResult, memberResult, projectResult, methodResult, categoryResult] = await Promise.all([
-      api<{ reports: Report[] }>("/api/reports"),
+    const [reportResult, expenseResult, memberResult, projectResult, methodResult, categoryResult] = await Promise.all([
+      api<{ reports: Report[] }>("/api/reports")
+        .then((payload) => ({ payload, error: null as Error | null }))
+        .catch((error: unknown) => ({
+          payload: { reports: [] as Report[] },
+          error: error instanceof Error ? error : new Error("Não foi possível carregar os relatórios."),
+        })),
       supabase.from("expenses").select("id,receipt_id,user_id,supplier,expense_date,amount,currency,category,description,entry_source,receipts(file_name,storage_path)").order("expense_date", { ascending: false }),
       supabase.from("company_members").select("*").eq("company_id", id),
       supabase.from("projects").select("*").eq("company_id", id).eq("active", true).order("name"),
@@ -99,6 +104,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       supabase.from("expense_categories").select("*").eq("company_id", id).eq("active", true).order("name"),
     ]);
     if (expenseResult.error || memberResult.error || projectResult.error || methodResult.error || categoryResult.error) throw new Error("Não foi possível carregar os dados do relatório.");
+    const reportPayload = reportResult.payload;
     setReports(reportPayload.reports || []);
     const linkedExpenseIds = new Set((reportPayload.reports || []).flatMap((report) => report.report_expenses || []).map((row) => row.expense_id));
     setSelectedExpenses((current) => current.filter((expenseId) => !linkedExpenseIds.has(expenseId)));
@@ -107,6 +113,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
     setProjects((projectResult.data || []) as CatalogItem[]);
     setMethods((methodResult.data || []) as CatalogItem[]);
     setExpenseCategories((categoryResult.data || []) as CatalogItem[]);
+    if (reportResult.error) throw reportResult.error;
     return reportPayload.reports || [];
   }, []);
 

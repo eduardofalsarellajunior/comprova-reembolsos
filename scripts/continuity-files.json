@@ -74,6 +74,7 @@
     "tests/self-profile.postgres.mjs",
     "tests/settings-v2-policies.postgres.mjs",
     "tests/reporting-v2.postgres.mjs",
+    "tests/reports-query.test.mjs",
     "tests/settings-v2.browser.mjs",
     "types/supabase-js.d.ts",
     "vercel.json"
