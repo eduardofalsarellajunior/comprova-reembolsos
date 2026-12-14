@@ -420,3 +420,9 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 - A causa é a relação `reports -> projects` ambígua após a criação de `report_projects`. A consulta foi qualificada com `reports_project_id_fkey`, `report_projects_project_id_fkey` e `reports_payment_method_id_fkey`.
 - O workspace passou a aplicar os catálogos carregados antes de propagar uma falha exclusiva da lista de relatórios, evitando que uma falha futura esconda opções válidas.
 - Teste específico 2/2, ESLint integral, build Next/TypeScript 21/21 e regressão Chromium sintética passaram. O primeiro build sem configuração falhou apenas pela ausência de `.env`; o primeiro Chromium foi bloqueado pelo sandbox e passou fora dele. Commit, push e publicação ainda não ocorreram neste checkpoint.
+
+## 2026-12-14 11:44 -03:00 — Catálogos de Relatórios restaurados em produção
+
+- Commit `67962be2044173b5399d5d46446503a7478c4a3d` foi publicado em `codex/continuity` e promovido por fast-forward a `main`, sem force. Não houve migration ou alteração de dados.
+- Vercel `dpl_Vp8ZC1iRQkrFZnsuMsUGbyX1Gg83` ficou READY/production no mesmo SHA. `/relatorios` respondeu 200 e `/api/reports` sem sessão preservou 401.
+- Nenhum erro de runtime ou log warning/error/fatal do novo deployment apareceu na janela consultada. A validação visual autenticada não foi concluída porque o Windows bloqueou; nenhum rascunho, despesa, upload ou e-mail foi criado.

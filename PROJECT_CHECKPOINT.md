@@ -1,15 +1,18 @@
 # INEPAD Reembolso — checkpoint de retomada
 
-## Checkpoint atual — correção do carregamento de Relatórios validada localmente
+## Checkpoint atual — correção do carregamento de Relatórios publicada
 
-- **Atualizado:** 2026-12-14 11:39 -03:00, America/Sao_Paulo.
+- **Atualizado:** 2026-12-14 11:44 -03:00, America/Sao_Paulo.
 - **Pedido/autorização:** seguir para a próxima etapa e homologar o rateio multiprojeto em produção. Durante a homologação, o usuário também informou que as formas de pagamento cadastradas não apareciam.
 - **Falha reproduzida:** a sessão real `eduardo@inepad.com.br` abriu Relatórios, mas a tela mostrou `Não foi possível carregar os relatórios`, zero projetos e nenhuma forma de pagamento. Nenhum rascunho ou despesa foi criado.
 - **Causa comprovada:** logs do Supabase registraram HTTP 300 na consulta REST de `reports`. A tabela associativa `report_projects` tornou ambígua a relação automática `reports -> projects`; projetos e formas de pagamento respondiam 200 separadamente, mas o `Promise.all` descartava todos os resultados quando `/api/reports` falhava.
 - **Correção local:** as relações PostgREST foram qualificadas pelos nomes reais das FKs em lista e detalhe. O carregamento do workspace agora preserva projetos, formas de pagamento e categorias quando somente a lista de relatórios falhar. Foi adicionado teste de regressão e o manifesto de continuidade foi atualizado.
 - **Arquivos alterados:** `app/api/reports/route.ts`, `app/api/reports/[id]/route.ts`, `app/relatorios/reports-workspace.tsx`, `tests/reports-query.test.mjs`, `scripts/continuity-files.json` e documentação de continuidade.
 - **Validação concluída:** teste específico 2/2, ESLint integral, build Next/TypeScript com 21/21 páginas e regressão Chromium sintética passaram. O browser fictício confirmou catálogo de pagamento, projetos ativos, rateio, bloqueio fora de 100% e regressões anteriores, sem rede de negócio. O primeiro build sem `.env` falhou somente pela configuração ausente; o build com valores fictícios passou. O primeiro Chromium foi bloqueado pelo sandbox e passou isoladamente fora dele.
-- **Próxima ação exata:** revisar o diff, criar checkpoint em `codex/continuity` e solicitar/confimar a publicação da correção em `main`/produção. Depois repetir a homologação autenticada sem enviar o relatório para aprovação.
+- **Publicação:** commit funcional `67962be2044173b5399d5d46446503a7478c4a3d` enviado primeiro a `codex/continuity` e depois por fast-forward a `main`, sem force. Vercel `dpl_Vp8ZC1iRQkrFZnsuMsUGbyX1Gg83` está READY/production no mesmo SHA.
+- **Smoke público:** `/relatorios` respondeu 200 e `/api/reports` sem sessão respondeu 401. Vercel não mostrou erro de runtime nem log warning/error/fatal do novo deployment na janela consultada.
+- **Limite da homologação:** a conferência visual autenticada foi interrompida porque o Windows entrou na tela de bloqueio. Nenhum relatório, despesa, upload ou e-mail foi criado.
+- **Próxima ação exata:** após desbloquear o computador, recarregar Relatórios e confirmar que a lista de projetos e as formas de pagamento aparecem. Então criar um rascunho controlado 50/50, alterar para 60/40 e conferir Aprovações sem enviar para aprovação.
 
 ## Checkpoint atual — rateio de relatório entre projetos (publicado)
 
