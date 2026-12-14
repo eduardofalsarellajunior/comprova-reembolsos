@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, type DragEvent, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Expense } from "@/lib/expenses";
 import { formatBrlInput, hasExpenseFields, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
@@ -83,20 +83,22 @@ function mapExpense(row: ExpenseRow, receipt: ReceiptSummary): Expense {
 }
 
 type ReceiptWorkspaceProps = {
-  reportId: string;
-  reportName: string;
+  reportId?: string;
+  reportName?: string;
   currency: string;
   userId: string;
   knownLinkedIds: ReadonlySet<string>;
   categoryOptions: readonly string[];
   disabled: boolean;
   initialOpen?: boolean;
+  initialHistoryOpen?: boolean;
+  standalone?: boolean;
   onBusyChange: (busy: boolean) => void;
   onRefresh: () => Promise<void>;
   onAttached?: () => void;
 };
 
-export default function ReceiptWorkspace({ reportId, reportName, currency, userId, knownLinkedIds, categoryOptions, disabled, initialOpen, onBusyChange, onRefresh, onAttached }: ReceiptWorkspaceProps) {
+export default function ReceiptWorkspace({ reportId = "", reportName = "", currency, userId, knownLinkedIds, categoryOptions, disabled, initialOpen, initialHistoryOpen = false, standalone = false, onBusyChange, onRefresh, onAttached }: ReceiptWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -107,7 +109,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
   const [dragging, setDragging] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [showHistory, setShowHistory] = useState(initialHistoryOpen);
   const [notice, setNotice] = useState("");
   const [vexpensesContext, setVexpensesContext] = useState<VexpensesContext | null>(null);
   const [vexpensesLoading, setVexpensesLoading] = useState(false);
@@ -130,6 +132,12 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
   const isLinked = (row: Expense) => knownLinkedIds.has(row.id) || attachedIds.includes(row.id);
   const selected = justRead.filter((row) => selectedIds.includes(row.id) && !isLinked(row) && row.currency === currency);
 
+  useEffect(() => {
+    if (initialHistoryOpen) void loadHistory();
+    // The history loader is intentionally run only when the workspace is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialHistoryOpen]);
+
   function reviewedExpense(row: Expense): Expense {
     const draft = amountDrafts[row.id];
     return draft === undefined ? row : { ...row, amount: parsePositiveBrl(draft) };
@@ -144,7 +152,9 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
         .eq("user_id", userId)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      const history = ((data || []) as ExpenseRow[]).map((row) => mapExpense(row, row.receipts!));
+      const history = ((data || []) as ExpenseRow[])
+        .map((row) => mapExpense(row, row.receipts!))
+        .filter((row) => !standalone || !knownLinkedIds.has(row.id));
       setExpenses((current) => {
         const drafts = new Map(current.map((row) => [row.id, row]));
         return history.map((row) => drafts.get(row.id) ?? row);
@@ -381,7 +391,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
       }
       const summary = `${processed} arquivo(s) lido(s), ${rowsRead} despesa(s) encontrada(s)${failures ? `; ${failures} falha(s)` : ""}.`;
       const refreshed = !rowsRead || await onRefresh().then(() => true, () => false);
-      setNotice(`${summary}${rowsRead ? " Confira os dados antes de vinculá-los." : ""}${refreshed ? "" : " Não foi possível atualizar a lista de despesas disponíveis."}`);
+      setNotice(`${summary}${rowsRead ? standalone ? " Confira os dados antes de salvá-los como despesas avulsas." : " Confira os dados antes de vinculá-los." : ""}${refreshed ? "" : " Não foi possível atualizar a lista de despesas disponíveis."}`);
     } finally {
       setProcessing(false);
       onBusyChange(false);
@@ -407,18 +417,22 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
       for (const row of rows) await persistExpense(row);
       const savedRows = new Map(rows.map((row) => [row.id, row]));
       setExpenses((current) => current.map((row) => savedRows.get(row.id) ?? row));
-      await api(`/api/reports/${encodeURIComponent(reportId)}/expenses`, {
-        method: "POST",
-        body: JSON.stringify({ expenseIds: rows.map((row) => row.id) }),
-      });
       const ids = new Set(rows.map((row) => row.id));
-      setAttachedIds((current) => [...current, ...ids]);
+      if (!standalone) {
+        await api(`/api/reports/${encodeURIComponent(reportId)}/expenses`, {
+          method: "POST",
+          body: JSON.stringify({ expenseIds: rows.map((row) => row.id) }),
+        });
+        setAttachedIds((current) => [...current, ...ids]);
+      }
       setSelectedIds((current) => current.filter((id) => !ids.has(id)));
-      setNotice(`${rows.length} despesa(s) vinculada(s) a “${reportName}”. O relatório não foi enviado para aprovação.`);
+      setNotice(standalone
+        ? `${rows.length} despesa(s) salva(s) como avulsa(s). Você poderá atribuí-las a um relatório depois.`
+        : `${rows.length} despesa(s) vinculada(s) a “${reportName}”. O relatório não foi enviado para aprovação.`);
       try { await onRefresh(); } catch {
         setNotice("Despesas vinculadas. Atualize a página para vê-las no relatório.");
       }
-      onAttached?.();
+      if (!standalone) onAttached?.();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível vincular as despesas.");
     } finally {
@@ -547,7 +561,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
   return (
     <details className={styles.reader} open={initialOpen || undefined}>
       <summary>
-        <span><strong>Ler comprovantes</strong><small>Extraia despesas de imagens ou PDFs para este relatório.</small></span>
+        <span><strong>Ler comprovantes</strong><small>{standalone ? "Extraia despesas e mantenha-as disponíveis para atribuição futura." : "Extraia despesas de imagens ou PDFs para este relatório."}</small></span>
       </summary>
       <div className={styles.body}>
       <div className={`${styles.dropzone} ${dragging ? styles.dragging : ""}`} onDragOver={(event) => { event.preventDefault(); if (!locked) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
@@ -566,8 +580,8 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
       </div>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
       {justRead.length > 0 && <section aria-label="Revisão das despesas lidas" className={styles.review}>
-        <h4>Confira os dados antes de vincular</h4>
-        <p className="muted">Revise fornecedor, data, valor e categoria e desmarque as despesas que não devem entrar neste relatório.</p>
+        <h4>{standalone ? "Confira os dados antes de salvar" : "Confira os dados antes de vincular"}</h4>
+        <p className="muted">Revise fornecedor, data, valor e categoria e desmarque as despesas que não devem {standalone ? "ficar disponíveis" : "entrar neste relatório"}.</p>
         {justRead.map((row) => {
           const linked = isLinked(row);
           const unavailable = linked || row.currency !== currency;
@@ -576,7 +590,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
             <div className={styles.expenseHeading}>
               <label><input type="checkbox" checked={linked || (!unavailable && selectedIds.includes(row.id))} disabled={locked || unavailable} onChange={(event) => {
                 setSelectedIds((current) => event.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id));
-              }} />{linked ? "Já vinculada" : row.currency !== currency ? `Moeda diferente (${row.currency})` : "Incluir no relatório"}</label>
+              }} />{linked ? "Já vinculada" : row.currency !== currency ? `Moeda diferente (${row.currency})` : standalone ? "Salvar como avulsa" : "Incluir no relatório"}</label>
               <button type="button" className="fileLink" onClick={() => openReceipt(row)}>{row.sourceFile}</button>
               <span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Leitura alta" : "Revisar leitura"}</span>
             </div>
@@ -590,7 +604,7 @@ export default function ReceiptWorkspace({ reportId, reportName, currency, userI
             {row.notes && <p className="muted">{row.notes}</p>}
           </div>;
         })}
-        <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>Enviar {selected.length || ""} despesa(s) ao relatório</button>
+        <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>{standalone ? "Salvar" : "Enviar"} {selected.length || ""} despesa(s) {standalone ? "como avulsas" : "ao relatório"}</button>
       </section>}
 
       <button type="button" className={styles.historyToggle} aria-expanded={showHistory} disabled={locked} onClick={() => {

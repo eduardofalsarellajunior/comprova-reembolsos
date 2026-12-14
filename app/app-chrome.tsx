@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 
 const mainMenu = [
   { href: "/relatorios", title: "Relatórios", icon: "reports" },
+  { href: "/despesas-avulsas", title: "Despesas Avulsas", icon: "looseExpenses" },
   { href: "/aprovacoes", title: "Aprovações", icon: "approvals" },
   { href: "/configuracoes", title: "Configurações", icon: "settings" },
 ] as const;
@@ -54,6 +55,7 @@ function subscribeCompactMenu(callback: () => void) {
 function MenuIcon({ name }: { name: Icon }) {
   const paths = {
     reports: <><path d="M6 3h8l4 4v14H6zM14 3v5h4" /><path d="M9 12h6m-6 4h6" /></>,
+    looseExpenses: <><path d="M5 4h14v16H5z" /><path d="M8 8h8M8 12h8M8 16h5" /><path d="M16 15v4m-2-2h4" /></>,
     approvals: <><path d="m3 6 1.5 1.5L7 5m-4 7 1.5 1.5L7 11m-4 7 1.5 1.5L7 17M11 6h10m-10 6h10m-10 6h10" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M20 14.8v-5.6l-2.4-.4a6.4 6.4 0 0 0-.8-1.4l.8-2.3-4.9-2.8-1.6 1.8a6.8 6.8 0 0 0-1.6 0L8 2.3 3.1 5.1l.8 2.3a6.4 6.4 0 0 0-.8 1.4l-2.4.4v5.6l2.4.4a6.4 6.4 0 0 0 .8 1.4l-.8 2.3L8 21.7l1.5-1.8a6.8 6.8 0 0 0 1.6 0l1.6 1.8 4.9-2.8-.8-2.3a6.4 6.4 0 0 0 .8-1.4z" transform="translate(1.65 0) scale(.96 1)" /></>,
     collapse: <path d="m12 7-5 5 5 5m6-10-5 5 5 5" />,

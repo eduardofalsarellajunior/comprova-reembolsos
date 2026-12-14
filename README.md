@@ -8,6 +8,8 @@ Copie `.env.example` para `.env.local` e configure:
 
 - `NEXT_PUBLIC_SUPABASE_URL`: URL pública do projeto Supabase.
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: chave pública do Supabase.
+- `GOOGLE_MAPS_ROUTES_API_KEY`: chave de servidor, restrita à Routes API, usada para calcular distâncias sem expor o segredo ao navegador.
+- `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`: chave de navegador restrita aos domínios do sistema, usada somente para a seleção visual dos pontos no mapa.
 - `OPENAI_API_KEY`: chave privada usada somente pela rota no servidor.
 - `VEXPENSES_API_TOKEN`: token público da empresa na VExpenses, usado somente no servidor.
 - `SUPABASE_SERVICE_ROLE_KEY`: somente para rotas de servidor/worker; nunca vai para o navegador.

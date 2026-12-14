@@ -1,5 +1,17 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — Relatório Aberto, Despesas Avulsas e Percursos validados localmente
+
+- **Atualizado:** 2026-12-14 14:36 -03:00, America/Sao_Paulo.
+- **Pedido:** substituir o termo Rascunho por Relatório Aberto; compactar detalhes com edição sob demanda; retirar a caixa de entrada inline; criar Despesas Avulsas; centralizar inclusões em Adicionar Despesa; adicionar despesa manual, IA, atribuição de avulsas e percurso manual ou calculado pelo Google Maps.
+- **Arquitetura:** despesas sem linha em `report_expenses` são avulsas, sem duplicar dados. A migration aditiva `20261214150023_loose_expenses_and_mileage.sql` cria somente os detalhes de quilometragem e duas RPCs protegidas. Percurso usa a política efetiva do membro, calcula valor no banco e grava origem, destino, km, taxa e fonte. Não houve SQL remoto.
+- **Interface concluída localmente:** menu ganhou `/despesas-avulsas`; o relatório mostra status Relatório Aberto, detalhes compactos e botão Editar Detalhes. O único botão Adicionar Despesa abre Manualmente, Por IA, Lançar Percurso e Atribuir despesas avulsas. O percurso aceita km manual ou pontos/endereço no Google Maps; a chave de servidor fica fora do navegador e a chave visual deve ser restrita ao domínio.
+- **Segurança:** API de rota exige sessão; RPCs validam proprietário, empresa, relatório aberto, categoria, política, recibo quando exigido e valores positivos. A tabela de detalhes tem RLS e escrita direta revogada. Nenhuma credencial, Auth, Storage, dado real ou objeto remoto foi alterado.
+- **Testes:** ESLint passou; TypeScript passou; build Webpack com valores fictícios gerou 23/23 páginas; Chromium sintético completo passou sem rede de negócio; testes estáticos 3/3; PGlite 6/6 incluiu despesa avulsa sem vínculo e percurso de 10 km × R$ 1,50 = R$ 15,00. `git diff --check` passou. Uma primeira execução browser falhou apenas por build apontando à porta fictícia errada e passou após recompilar a cópia descartável. O primeiro build falhou somente por `.env` ausente e o segundo, no sandbox, por Google Fonts sem rede; build autorizado passou.
+- **Pendências antes de produção:** revisar diff final, sincronizar código/checkpoint somente em `codex/continuity`, aplicar a migration no Supabase correto e configurar `GOOGLE_MAPS_ROUTES_API_KEY` e `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` no Vercel. A chave de navegador precisa de restrição HTTP aos domínios do sistema; a chave de servidor deve ser restrita à Routes API.
+- **Próxima ação exata:** criar commit/checkpoint e push rotineiro apenas para `codex/continuity`. Depois solicitar autorização específica para migration remota, variáveis Vercel e publicação em `main`; executar nessa ordem. Não aplicar SQL nem deploy com a autorização antiga.
+- **Base:** branch `codex/continuity`, HEAD recebido `8b1f37316e0ab304021e289e096b221a72852295`. Produção permanece em `67962be2044173b5399d5d46446503a7478c4a3d` / Vercel `dpl_Vp8ZC1iRQkrFZnsuMsUGbyX1Gg83`.
+
 ## Checkpoint atual — correção do carregamento de Relatórios publicada
 
 - **Atualizado:** 2026-12-14 11:44 -03:00, America/Sao_Paulo.

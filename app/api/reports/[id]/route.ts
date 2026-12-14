@@ -77,7 +77,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   if (!supabase || !user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
   const { id } = await context.params;
   const { data, error } = await supabase.from("reports").delete().eq("id", id).eq("owner_id", user.id).select("id");
-  if (error || !data?.length) return NextResponse.json({ error: "Só rascunhos nunca enviados para aprovação podem ser excluídos." }, { status: 409 });
+  if (error || !data?.length) return NextResponse.json({ error: "Só relatórios abertos nunca enviados para aprovação podem ser excluídos." }, { status: 409 });
   await supabase.from("audit_events").insert({ actor_user_id: user.id, entity_type: "report", entity_id: id, action: "deleted", metadata: {} });
   return NextResponse.json({ ok: true });
 }

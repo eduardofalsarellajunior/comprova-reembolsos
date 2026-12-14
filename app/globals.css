@@ -151,6 +151,27 @@ footer p { margin:0; }
 .reportDetailHeader p { margin:0; color:var(--muted); font-size:12px; }
 .reportAddActions { display:flex; flex-wrap:wrap; gap:10px; margin:22px 0; padding:16px; border:1px solid var(--line); border-radius:12px; background:#f7faf8; }
 .reportAddActions button { min-height:42px; }
+.reportSectionHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px; }
+.reportSectionHeader h3 { margin:0; }
+.reportDetailsSummary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0 22px; }
+.reportDetailsSummary>div { min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:#f8faf8; }
+.reportDetailsSummary span { display:block; margin-bottom:4px; color:var(--muted); font-size:9px; font-weight:850; letter-spacing:.6px; text-transform:uppercase; }
+.reportDetailsSummary strong { display:block; overflow-wrap:anywhere; font-size:11px; line-height:1.45; }
+.addExpenseMenu { width:min(720px,100%); margin:0; }
+.addExpenseOptions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px; }
+.addExpenseOptions button { display:flex; min-height:104px; flex-direction:column; align-items:flex-start; gap:8px; padding:16px; border:1px solid var(--line); border-radius:12px; background:#f8faf8; text-align:left; }
+.addExpenseOptions button:hover { border-color:var(--green); background:#f2f8f4; }
+.addExpenseOptions strong { color:var(--green); font-size:14px; }
+.addExpenseOptions span { color:var(--muted); font-size:11px; line-height:1.45; }
+.mileageMode { display:flex; gap:8px; margin:18px 0; }
+.mileageMode button[aria-pressed="true"] { border-color:var(--green); background:var(--green); color:white; }
+.googleRoutePanel { margin:14px 0; padding:14px; border:1px solid #bfd4e8; border-radius:10px; background:#f2f8fd; }
+.googleRoutePanel p { margin:0 0 10px; color:#315978; font-size:11px; line-height:1.5; }
+.googleMapPicker { margin:10px 0; }
+.googleMapCanvas { width:100%; min-height:280px; border:1px solid #aac7df; border-radius:9px; background:#e8f0f5; }
+.googleMapPicker>p { margin:8px 0; }
+.looseExpensesWorkspace .reader { margin-top:14px; }
+.looseExpenseRow { grid-template-columns:minmax(130px,1.5fr) minmax(100px,1fr) 110px 110px 90px 70px; }
 .selectExpenseList { display:flex; flex-direction:column; gap:6px; max-height:360px; overflow:auto; }
 .selectExpense { display:flex!important; align-items:flex-start; gap:10px; margin:0!important; padding:12px; border:1px solid var(--line); border-radius:9px; text-transform:none!important; letter-spacing:0!important; font-weight:500!important; }
 .selectExpense:hover { border-color:var(--green); background:#f8fcf9; }
@@ -282,6 +303,10 @@ footer p { margin:0; }
   .reportDetailHeader .actions { width:100%; }
   .reportAddActions { flex-direction:column; }
   .reportAddActions button { width:100%; }
+  .reportDetailsSummary,.addExpenseOptions { grid-template-columns:1fr; }
+  .reportSectionHeader { align-items:flex-start; }
+  .mileageMode { flex-direction:column; }
+  .googleMapCanvas { min-height:230px; }
   .reportExpenseModal,.aiExpenseModal { padding:26px 18px; }
   .topbar { min-height:64px; height:auto; flex-wrap:wrap; gap:8px; padding-top:8px; padding-bottom:8px; }
   .topbar .topActions { flex-wrap:wrap; justify-content:flex-end; }

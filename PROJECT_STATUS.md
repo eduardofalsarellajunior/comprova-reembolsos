@@ -1,6 +1,8 @@
 # INEPAD Reembolso — estado do projeto
 
-**Referência:** em 14/12/2026 foi diagnosticada e corrigida localmente a falha que escondia relatórios, projetos e formas de pagamento após o rateio multiprojeto. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+**Referência:** em 14/12/2026 foram validados localmente Relatório Aberto, Despesas Avulsas e lançamento de percurso manual/Google Maps. A migration e o front ainda não foram aplicados em produção. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+
+**Em desenvolvimento validado:** despesas sem vínculo passam a ter página própria; o relatório usa detalhes compactos e um menu único para despesa manual, IA, percurso e atribuição de avulsas. O banco descartável aprovou a nova tabela/RPCs de quilometragem, mas a produção continua no release `67962be` até nova autorização.
 
 **Publicado:** seleção de múltiplos projetos por relatório, sugestão de divisão igual, edição em padrão brasileiro e soma obrigatória de 100,00%. A migration local `20261201233645_report_project_allocations.sql`, registrada remotamente como `20261202115714`, cria o rateio no schema `comprova`, preserva `reports.project_id` como projeto principal e retropreenche relatórios existentes com 100%. Produção usa `main=0ffb127dcf28cc2e3197e054d1d1944119a5debb`, deployment `dpl_CFTCzj3qecF2fy9kysnZQwNjyFf2` READY.
 
@@ -23,14 +25,14 @@
 | Web | Next.js App Router 16.2.6, React 19, TypeScript, Tailwind/CSS. `app/page.tsx` redireciona a Relatórios, `app/login` trata o acesso, e `app/empresa` encaminha para `app/configuracoes`. |
 | Sessão | Supabase Auth com e-mail/senha e fluxo para Microsoft/Office 365. Sessão e acesso encadeados à identidade e aos vínculos da empresa; quatro perfis: administrador, aprovador, colaborador e financeiro. |
 | Banco e arquivos | Supabase compartilhado de destino, project ref `xammlyxakxrysjrzdbeq`, schema exclusivo `comprova` exposto na Data API com RLS. Buckets privados `comprova-documents`, `comprova-uploads` e `comprova-recordings`. Configuração de acesso em `lib/supabase`; migrations em `supabase/migrations`. |
-| Negócio | `app/api/analyze` aciona o serviço de leitura no servidor; `app/api/reports`, `approval-flows`, `approvals` e `policies` servem os fluxos. O banco valida papéis, submissão e decisões em etapas. |
+| Negócio | `app/api/analyze` aciona o serviço de leitura no servidor; `app/api/reports`, `approval-flows`, `approvals` e `policies` servem os fluxos. `app/api/maps/route` calcula distância no Google Routes após autenticação. O banco valida papéis, submissão, decisões e a política de quilometragem. |
 | Integrações | `app/api/vexpenses` e `lib/vexpenses.ts` suportam consulta/envio e o fluxo assistido; anexos podem exigir a interface da VExpenses. `app/api/integrations/conta-azul` tem base de OAuth/mapeamento/fila; produção não foi ativada. `vercel.json` está vazio de cron. |
 | Deploy | GitHub integrado à Vercel; push a `main` pode disparar produção. Setup e nomes de variáveis em [README.md](README.md); configuração de credenciais é independente por ambiente/conta. |
 
 ## Redesign — INEPAD Reembolso
 
 - A raiz `/` redireciona para `/relatorios`; `/login` reúne acesso por e-mail/senha e Office 365. Parâmetros conhecidos do retorno OAuth podem seguir para Relatórios sem aceitar um destino externo.
-- Barra principal lateral recolhível e navegação comum a **Relatórios**, **Aprovações** e **Configurações**. Em Configurações há um segundo painel pesquisável e o conteúdo da seção escolhida. Os perfis e permissões de empresa são os mesmos do trabalho anterior.
+- Barra principal lateral recolhível e navegação comum a **Relatórios**, **Despesas Avulsas**, **Aprovações** e **Configurações**. Em Configurações há um segundo painel pesquisável e o conteúdo da seção escolhida. Os perfis e permissões de empresa são os mesmos do trabalho anterior.
 - A leitura e a revisão de imagens/PDFs estão dentro do relatório em edição. O vínculo exige escolha explícita; não envia para aprovação. Lançamento manual, caixa de entrada e histórico de comprovantes continuam disponíveis.
 - Visuais de marca vieram do ZIP enviado pelo usuário. Logo e ícone estão em `public/inepad-reembolso/`. `comprova` continua sendo o nome técnico do schema e dos prefixes de Storage; o pacote para o robô VExpenses mantém seu formato de compatibilidade.
 - Validação local: build Next/TypeScript, ESLint, smoke HTTP, teste dos perfis de Configurações e navegação em Chromium desktop/celular passaram. O teste de comprovantes usou dados e OCR simulados; não validou serviços de produção.
@@ -43,7 +45,7 @@
 - **Na atualização de Configurações:** menu pesquisável com 18 itens, seções de conta, integração e políticas; organograma e associação do membro a departamento/cargo separada do perfil; carga INEPAD LTDA com 23 cargos em três departamentos (8 Administrativo, 6 Comercial, 9 Operações); configuração de política de quilometragem sem cálculo automático; preferências de e-mail sem disparos.
 - **Regra de projetos publicada em 22/11:** todos os membros ativos com identidade Auth podem selecionar qualquer projeto ativo da própria empresa em Relatórios. Vínculos individuais continuam administrativos; projeto inativo, empresa diferente e membro sem acesso autenticado continuam bloqueados no banco. Datas de período saíram da interface sem remover valores históricos.
 - **Política de implantação:** uma autorização específica dispensou Preview para o release anterior. Não é autorização geral. O Preview consultado anteriormente apontava ao Supabase de produção; revalidar o isolamento antes de usar. Não religar o projeto Supabase antigo, nem copiar seus comprovantes para teste.
-- **Limitações e lacunas:** não se confirmou o fluxo com contas reais de solicitante, aprovador e Financeiro em produção nem o login Office 365 de ponta a ponta nesta revisão. Ainda não há aprovação linha a linha, delegação, envio de convites/notificações por e-mail e quilometragem automatizada. Para Conta Azul, ainda faltam validações de idempotência, concorrência e reconciliação; não ativar cron nem executar lançamentos reais. Cartões, adiantamentos e viagens não fazem parte do fluxo atual.
+- **Limitações e lacunas:** não se confirmou o fluxo com contas reais de solicitante, aprovador e Financeiro em produção nem o login Office 365 de ponta a ponta nesta revisão. Percurso/Google Maps está validado apenas localmente e depende de migration e duas chaves restritas antes da publicação. Ainda não há aprovação linha a linha, delegação ou envio de convites. Para Conta Azul, ainda faltam validações de idempotência, concorrência e reconciliação; não ativar cron nem executar lançamentos reais. Cartões, adiantamentos e viagens não fazem parte do fluxo atual.
 
 ## Ambiente e testes
 

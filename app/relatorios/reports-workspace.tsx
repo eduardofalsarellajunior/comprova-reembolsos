@@ -7,6 +7,7 @@ import { api, CatalogItem, Company, loadMyCompanies, Member, money, supabase } f
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { equalProjectAllocations, formatBrlInput, formatPercentageInput, hasExpenseFields, normalizeProjectAllocations, parseAllocationPercentage, parsePositiveBrl, REPORT_CURRENCY, validExpenseDescription } from "@/lib/report-validation";
 import ReceiptWorkspace from "./receipt-workspace";
+import GoogleRoutePicker, { type MapPoint } from "./google-route-picker";
 
 type Report = {
   id: string; company_id: string; owner_id: string; name: string; description: string; notes: string;
@@ -28,9 +29,12 @@ type Expense = {
 };
 type ProjectAllocationForm = { projectId: string; percentage: string };
 type Form = { name: string; description: string; notes: string; projectAllocations: ProjectAllocationForm[]; paymentMethodId: string };
+type MileagePolicy = { id: string; is_default: boolean; rate_per_km: number | string | null; max_km: number | string | null; requires_manual_receipt: boolean | null; active: boolean };
+type MileageLink = { member_id: string; policy_id: string };
 const emptyForm: Form = { name: "", description: "", notes: "", projectAllocations: [], paymentMethodId: "" };
 const emptyManual = { supplier: "", date: "", amount: "", category: "", description: "" };
-const statusLabels: Record<string, string> = { draft: "Rascunho", rejected: "Rejeitado", submitted: "Em aprovação", approved: "Aprovado", paid: "Pago", cancelled: "Cancelado" };
+const emptyMileage = { date: "", origin: "", destination: "", distance: "", source: "manual" as "manual" | "google_routes", providerDistanceMeters: null as number | null, originPoint: null as MapPoint | null, destinationPoint: null as MapPoint | null };
+const statusLabels: Record<string, string> = { draft: "Relatório Aberto", rejected: "Rejeitado", submitted: "Em aprovação", approved: "Aprovado", paid: "Pago", cancelled: "Cancelado" };
 function formFromReport(report: Report): Form {
   const saved = [...(report.report_projects || [])].sort((a, b) => a.position - b.position);
   return {
@@ -56,11 +60,19 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const [projects, setProjects] = useState<CatalogItem[]>([]);
   const [methods, setMethods] = useState<CatalogItem[]>([]);
   const [expenseCategories, setExpenseCategories] = useState<CatalogItem[]>([]);
+  const [mileagePolicies, setMileagePolicies] = useState<MileagePolicy[]>([]);
+  const [mileageLinks, setMileageLinks] = useState<MileageLink[]>([]);
   const [manual, setManual] = useState(emptyManual);
   const [manualFile, setManualFile] = useState<File | null>(null);
   const [editingExpenseId, setEditingExpenseId] = useState("");
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [addExpenseOpen, setAddExpenseOpen] = useState(false);
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [mileageModalOpen, setMileageModalOpen] = useState(false);
+  const [detailsEditing, setDetailsEditing] = useState(false);
+  const [mileage, setMileage] = useState(emptyMileage);
+  const [mileageFile, setMileageFile] = useState<File | null>(null);
   const [newForm, setNewForm] = useState<Form>(emptyForm);
   const [editOverride, setEditOverride] = useState<{ reportId: string; form: Form } | null>(null);
   const [selectedExpenses, setSelectedExpenses] = useState<string[]>([]);
@@ -82,6 +94,11 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const allExpensesLoaded = !!activeReport?.report_expenses.length && reportExpenses.length === activeReport.report_expenses.length;
   const canMarkPaid = !!activeReport && activeReport.status === "approved" && ["admin", "finance"].includes(companies.find((entry) => entry.company.id === companyId)?.role || "");
   const allExpensesValid = allExpensesLoaded && reportExpenses.every(hasExpenseFields);
+  const currentMember = members.find((member) => member.user_id === userId);
+  const linkedMileagePolicyId = mileageLinks.find((link) => link.member_id === currentMember?.id)?.policy_id;
+  const defaultMileagePolicy = mileagePolicies.find((policy) => policy.is_default && policy.active);
+  const specificMileagePolicy = mileagePolicies.find((policy) => policy.id === linkedMileagePolicyId && policy.active);
+  const mileageRate = Number(specificMileagePolicy?.rate_per_km ?? defaultMileagePolicy?.rate_per_km ?? 0);
   const validForm = (form: Form) => {
     const allocations = normalizeProjectAllocations(form.projectAllocations);
     return !!form.name.trim() && !!allocations
@@ -90,7 +107,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   };
 
   const refreshData = useCallback(async (id: string) => {
-    const [reportResult, expenseResult, memberResult, projectResult, methodResult, categoryResult] = await Promise.all([
+    const [reportResult, expenseResult, memberResult, projectResult, methodResult, categoryResult, mileageResult, mileageLinkResult] = await Promise.all([
       api<{ reports: Report[] }>("/api/reports")
         .then((payload) => ({ payload, error: null as Error | null }))
         .catch((error: unknown) => ({
@@ -102,8 +119,10 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       supabase.from("projects").select("*").eq("company_id", id).eq("active", true).order("name"),
       supabase.from("payment_methods").select("*").eq("company_id", id).eq("active", true).order("name"),
       supabase.from("expense_categories").select("*").eq("company_id", id).eq("active", true).order("name"),
+      supabase.from("mileage_policies").select("id,is_default,rate_per_km,max_km,requires_manual_receipt,active").eq("company_id", id).eq("active", true).order("is_default", { ascending: false }),
+      supabase.from("mileage_policy_members").select("member_id,policy_id").eq("company_id", id),
     ]);
-    if (expenseResult.error || memberResult.error || projectResult.error || methodResult.error || categoryResult.error) throw new Error("Não foi possível carregar os dados do relatório.");
+    if (expenseResult.error || memberResult.error || projectResult.error || methodResult.error || categoryResult.error || mileageResult.error || mileageLinkResult.error) throw new Error("Não foi possível carregar os dados do relatório.");
     const reportPayload = reportResult.payload;
     setReports(reportPayload.reports || []);
     const linkedExpenseIds = new Set((reportPayload.reports || []).flatMap((report) => report.report_expenses || []).map((row) => row.expense_id));
@@ -113,6 +132,8 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
     setProjects((projectResult.data || []) as CatalogItem[]);
     setMethods((methodResult.data || []) as CatalogItem[]);
     setExpenseCategories((categoryResult.data || []) as CatalogItem[]);
+    setMileagePolicies((mileageResult.data || []) as MileagePolicy[]);
+    setMileageLinks((mileageLinkResult.data || []) as MileageLink[]);
     if (reportResult.error) throw reportResult.error;
     return reportPayload.reports || [];
   }, []);
@@ -196,13 +217,13 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   }
   async function saveReport() {
     if (!activeReport || !validForm(editForm)) return;
-    await run(async () => { await api(`/api/reports/${activeReport.id}`, { method: "PATCH", body: JSON.stringify(payload(editForm)) }); await refreshData(companyId); setEditOverride(null); setNotice("Relatório atualizado."); });
+    await run(async () => { await api(`/api/reports/${activeReport.id}`, { method: "PATCH", body: JSON.stringify(payload(editForm)) }); await refreshData(companyId); setEditOverride(null); setDetailsEditing(false); setNotice("Relatório atualizado."); });
   }
   async function attachExpenses() {
     if (!activeReport || !editable) return;
     const expenseIds = selectedExpenses.filter((id) => available.some((expense) => expense.id === id));
     if (!expenseIds.length) return;
-    await run(async () => { await api(`/api/reports/${activeReport.id}/expenses`, { method: "POST", body: JSON.stringify({ expenseIds }) }); setSelectedExpenses([]); await refreshData(companyId); setNotice("Despesas adicionadas ao relatório."); });
+    await run(async () => { await api(`/api/reports/${activeReport.id}/expenses`, { method: "POST", body: JSON.stringify({ expenseIds }) }); setSelectedExpenses([]); setAssignModalOpen(false); await refreshData(companyId); setNotice("Despesas adicionadas ao relatório."); });
   }
   async function removeExpense(expenseId: string) {
     if (!activeReport) return;
@@ -275,6 +296,55 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       resetManual(); setManualModalOpen(false); await refreshData(companyId); setNotice("Despesa manual salva.");
     });
   }
+  async function calculateGoogleRoute() {
+    if (!mileage.origin.trim() || !mileage.destination.trim()) { setNotice("Informe a origem e o destino."); return; }
+    await run(async () => {
+      const result = await api<{ distanceMeters: number; distanceKm: number }>("/api/maps/route", {
+        method: "POST",
+        body: JSON.stringify({
+          origin: mileage.originPoint || { address: mileage.origin },
+          destination: mileage.destinationPoint || { address: mileage.destination },
+        }),
+      });
+      setMileage((current) => ({ ...current, distance: formatBrlInput(result.distanceKm), providerDistanceMeters: result.distanceMeters }));
+      setNotice(`Distância calculada pelo Google Maps: ${formatBrlInput(result.distanceKm)} km.`);
+    });
+  }
+  async function saveMileageExpense() {
+    if (!activeReport || !editable || !mileageRate) return;
+    await run(async () => {
+      const distance = parsePositiveBrl(mileage.distance);
+      if (!mileage.date || mileage.origin.trim().length < 2 || mileage.destination.trim().length < 2 || distance === null) {
+        throw new Error("Informe data, origem, destino e uma distância positiva.");
+      }
+      if (mileage.source === "google_routes" && !mileage.providerDistanceMeters) throw new Error("Calcule a distância pelo Google Maps antes de salvar.");
+      let receiptId: string | null = null;
+      let path = "";
+      try {
+        if (mileageFile) {
+          if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(mileageFile.type) || !mileageFile.size || mileageFile.size > 20 * 1024 * 1024) throw new Error("Use uma imagem JPG, PNG, WebP ou PDF de até 20 MB.");
+          path = `${userId}/${crypto.randomUUID()}-${mileageFile.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+          const { error: uploadError } = await supabase.storage.from(DOCUMENTS_BUCKET).upload(path, mileageFile, { contentType: mileageFile.type, upsert: false });
+          if (uploadError) throw new Error("Não foi possível armazenar o comprovante.");
+          const { data, error } = await supabase.from("receipts").insert({ user_id: userId, file_name: mileageFile.name, storage_path: path, mime_type: mileageFile.type, size_bytes: mileageFile.size, status: "completed" }).select("id").single();
+          if (error || !data) throw new Error("Não foi possível registrar o comprovante.");
+          receiptId = data.id;
+        }
+        const { error } = await supabase.rpc("add_mileage_report_expense", {
+          p_report_id: activeReport.id, p_date: mileage.date, p_origin: mileage.origin.trim(), p_destination: mileage.destination.trim(),
+          p_distance_km: distance, p_source: mileage.source, p_provider_distance_meters: mileage.providerDistanceMeters,
+          p_route_id: null, p_receipt_id: receiptId,
+        });
+        if (error) throw new Error(error.message);
+      } catch (error) {
+        if (receiptId) await supabase.from("receipts").delete().eq("id", receiptId);
+        if (path) await supabase.storage.from(DOCUMENTS_BUCKET).remove([path]);
+        throw error;
+      }
+      setMileage(emptyMileage); setMileageFile(null); setMileageModalOpen(false);
+      await refreshData(companyId); setNotice("Percurso adicionado ao relatório.");
+    });
+  }
   async function deleteReport() {
     if (!activeReport || !window.confirm(`Excluir o relatório “${activeReport.name}”? As despesas voltarão a ficar disponíveis.`)) return;
     await run(async () => { await api(`/api/reports/${activeReport.id}`, { method: "DELETE" }); await refreshData(companyId); router.push("/relatorios"); });
@@ -314,21 +384,73 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   if (!userId) return <main className="authShell"><div className="authCard"><h2>Entre no INEPAD Reembolso</h2><p>Entre na sua conta para criar e acompanhar relatórios.</p><Link className="primary" href="/login">Ir para o login</Link></div></main>;
   return <main style={{ "--company-accent": company?.brand_color || "#174f84" } as CSSProperties}>
     <section className="results reportWorkspace">
-      <div className="resultsHeader"><div><span className="sectionNumber">Prestação de contas</span><h1>{reportId ? "Editar relatório" : "Relatórios de reembolso"}</h1><p>{reportId ? "Revise os dados e adicione as despesas deste relatório." : "Organize despesas, personalize o relatório e acompanhe cada etapa."}</p></div>{reportId ? <Link className="settingsButton" href="/relatorios">← Voltar para relatórios</Link> : <Link className="settingsButton" href="/configuracoes?secao=dados-empresa">Configurar empresa →</Link>}</div>
+      <div className="resultsHeader"><div><span className="sectionNumber">Prestação de contas</span><h1>{reportId ? "Relatório aberto" : "Relatórios de reembolso"}</h1><p>{reportId ? "Confira as despesas e acompanhe o relatório até a aprovação." : "Organize despesas, personalize o relatório e acompanhe cada etapa."}</p></div>{reportId ? <Link className="settingsButton" href="/relatorios">← Voltar para relatórios</Link> : <Link className="settingsButton" href="/configuracoes?secao=dados-empresa">Configurar empresa →</Link>}</div>
       {notice && <p className="notice reportNotice" role="status">{notice}</p>}
       {!companies.length ? <section className="reportCard"><h2>Configure sua empresa primeiro</h2><p className="muted">Peça ao administrador para cadastrar seu e-mail e manter sua conta ativa na empresa.</p><Link className="primary" href="/configuracoes?secao=dados-empresa">Abrir configurações <span>→</span></Link></section> : reportId ? <>
         {!activeReport ? <section className="reportCard"><h2>Relatório não encontrado</h2><p className="muted">O relatório não existe ou você não possui acesso a ele.</p><Link className="primary" href="/relatorios">Voltar para relatórios</Link></section> : <>
           <section className="reportCard reportDetail">
-            <div className="reportDetailHeader"><div><span className={`statusBadge status-${activeReport.status}`}>{statusLabels[activeReport.status] || activeReport.status}</span><h2>{activeReport.name}</h2>{activeReport.report_code && <p>{activeReport.report_code}</p>}<p>{reportExpenses.length} despesa(s) · Total <strong>{money(activeReport.total_amount, activeReport.currency)}</strong></p></div><div className="actions">{editable && <>{activeReport.status === "draft" && !activeReport.submitted_at && <button onClick={deleteReport} disabled={busy}>Excluir rascunho</button>}<button className="dark" onClick={submitReport} disabled={busy || isDirty || !allExpensesValid || !validForm(editForm)}>Enviar para aprovação</button></>}{activeReport.status === "submitted" && (activeReport.owner_id === userId || companies.find((item) => item.company.id === companyId)?.role === "admin") && <button onClick={withdrawReport} disabled={busy}>Retirar da aprovação</button>}{canMarkPaid && <button className="dark" onClick={markPaid} disabled={busy}>Marcar como pago</button>}</div></div>
-            {editable && <div className="reportAddActions"><button type="button" onClick={() => { resetManual(); setManualModalOpen(true); }} disabled={busy}>Adicionar despesa manualmente</button><button type="button" className="primary" onClick={() => setAiModalOpen(true)} disabled={busy}>Adicionar despesas por IA</button></div>}
+            <div className="reportDetailHeader"><div><span className={`statusBadge status-${activeReport.status}`}>{statusLabels[activeReport.status] || activeReport.status}</span><h2>{activeReport.name}</h2>{activeReport.report_code && <p>{activeReport.report_code}</p>}<p>{reportExpenses.length} despesa(s) · Total <strong>{money(activeReport.total_amount, activeReport.currency)}</strong></p></div><div className="actions">{editable && <>{activeReport.status === "draft" && !activeReport.submitted_at && <button onClick={deleteReport} disabled={busy}>Excluir relatório aberto</button>}<button type="button" className="primary" onClick={() => setAddExpenseOpen(true)} disabled={busy}>Adicionar Despesa</button><button className="dark" onClick={submitReport} disabled={busy || isDirty || !allExpensesValid || !validForm(editForm)}>Enviar para aprovação</button></>}{activeReport.status === "submitted" && (activeReport.owner_id === userId || companies.find((item) => item.company.id === companyId)?.role === "admin") && <button onClick={withdrawReport} disabled={busy}>Retirar da aprovação</button>}{canMarkPaid && <button className="dark" onClick={markPaid} disabled={busy}>Marcar como pago</button>}</div></div>
             {editable && isDirty && <p className="muted">Salve as alterações antes de enviar para aprovação.</p>}
             {editable && allExpensesLoaded && !allExpensesValid && <p className="warningBox">Preencha descrição e valor positivo em reais em todas as despesas antes de enviar.</p>}
             {activeReport.currency !== REPORT_CURRENCY && <p className="muted">Relatório histórico em {activeReport.currency}, preservado sem conversão.</p>}
             {activeReport.rejection_reason && <p className="warningBox"><strong>Motivo da rejeição:</strong> {activeReport.rejection_reason}</p>}
-            <h3>Detalhes do relatório</h3>{reportFields(editForm, setEditForm, !editable)}{editable && <button onClick={saveReport} disabled={busy || !validForm(editForm)}>Salvar alterações</button>}
+            <div className="reportSectionHeader"><h3>Detalhes do relatório</h3>{editable && !detailsEditing && <button type="button" onClick={() => setDetailsEditing(true)}>Editar Detalhes</button>}</div>
+            {!detailsEditing ? <div className="reportDetailsSummary">
+              <div><span>Descrição</span><strong>{activeReport.description || "Sem descrição"}</strong></div>
+              <div><span>Forma de pagamento</span><strong>{activeReport.payment_methods?.name || "Não informada"}</strong></div>
+              <div><span>Projetos</span><strong>{editForm.projectAllocations.map((item) => `${allocationName(item.projectId)} (${item.percentage}%)`).join(" · ") || "Não informados"}</strong></div>
+              {activeReport.notes && <div><span>Observações</span><strong>{activeReport.notes}</strong></div>}
+            </div> : <>{reportFields(editForm, setEditForm)}<div className="actions"><button type="button" onClick={() => { setEditOverride(null); setDetailsEditing(false); }} disabled={busy}>Cancelar</button><button type="button" className="dark" onClick={saveReport} disabled={busy || !validForm(editForm)}>Salvar alterações</button></div></>}
             <h3>Despesas vinculadas</h3>{reportExpenses.length ? <div className="reportExpenseList">{reportExpenses.map((expense) => <div className="reportExpenseRow" key={expense.id}>{expense.receipts ? <button className="fileLink" onClick={() => openReceipt(expense)}>{expense.receipts.file_name}</button> : <span>Sem comprovante</span>}<span>{expense.supplier || "Fornecedor não identificado"}</span><span>{expense.expense_date || "Sem data"}</span><span>{expense.category}</span><strong>{money(expense.amount, activeReport.currency)}</strong>{editable && <div className="rowActions">{expense.entry_source === "manual" && <button onClick={() => editManualExpense(expense)} disabled={busy}>Editar</button>}<button onClick={() => removeExpense(expense.id)} disabled={busy}>Retirar</button></div>}</div>)}</div> : <p className="muted">Nenhuma despesa neste relatório.</p>}
-            {editable && <><h3>Adicionar despesas da sua caixa de entrada</h3>{available.length ? <><div className="selectExpenseList">{available.map((expense) => <label className="selectExpense" key={expense.id}><input type="checkbox" checked={selectedExpenses.includes(expense.id)} disabled={busy} onChange={(event) => setSelectedExpenses((current) => event.target.checked ? [...current, expense.id] : current.filter((id) => id !== expense.id))} /><span><strong>{expense.receipts?.file_name || "Comprovante"}</strong><small>{expense.supplier || "Fornecedor não identificado"} · {expense.expense_date || "Sem data"} · {money(expense.amount)}</small></span></label>)}</div><button className="primary" onClick={attachExpenses} disabled={busy || !selectedExpenses.length}>Adicionar {selectedExpenses.length || ""} despesa(s) <span>→</span></button></> : <p className="muted">Sem despesas disponíveis. Use “Adicionar despesas por IA” ou “Adicionar despesa manualmente”.</p>}</>}
           </section>
+
+          {addExpenseOpen && <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAddExpenseOpen(false); }}>
+            <section className="modal reportCard addExpenseMenu" role="dialog" aria-modal="true" aria-labelledby="add-expense-title">
+              <button className="modalClose" type="button" aria-label="Fechar opções de despesa" onClick={() => setAddExpenseOpen(false)}>×</button>
+              <span className="modalEyebrow">Relatório aberto</span><h2 id="add-expense-title">Adicionar Despesa</h2><p className="muted">Escolha como deseja incluir a despesa neste relatório.</p>
+              <div className="addExpenseOptions">
+                <button type="button" onClick={() => { setAddExpenseOpen(false); resetManual(); setManualModalOpen(true); }}><strong>Manualmente</strong><span>Selecione um comprovante e preencha todas as informações.</span></button>
+                <button type="button" onClick={() => { setAddExpenseOpen(false); setAiModalOpen(true); }}><strong>Por IA</strong><span>Envie comprovantes para leitura e revisão automática.</span></button>
+                <button type="button" onClick={() => { setAddExpenseOpen(false); setMileage(emptyMileage); setMileageFile(null); setMileageModalOpen(true); }}><strong>Lançar Percurso</strong><span>Calcule o reembolso pela distância e pela política de R$/km.</span></button>
+                <button type="button" onClick={() => { setAddExpenseOpen(false); setAssignModalOpen(true); }}><strong>Atribuir despesas avulsas</strong><span>Use despesas já registradas e ainda sem relatório.</span></button>
+              </div>
+            </section>
+          </div>}
+
+          {assignModalOpen && <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setAssignModalOpen(false); }}>
+            <section className="modal reportCard reportExpenseModal" role="dialog" aria-modal="true" aria-labelledby="assign-expense-title">
+              <button className="modalClose" type="button" aria-label="Fechar despesas avulsas" disabled={busy} onClick={() => setAssignModalOpen(false)}>×</button>
+              <span className="modalEyebrow">Despesas Avulsas</span><h2 id="assign-expense-title">Atribuir despesas avulsas</h2>
+              {available.length ? <><div className="selectExpenseList">{available.map((expense) => <label className="selectExpense" key={expense.id}><input type="checkbox" checked={selectedExpenses.includes(expense.id)} disabled={busy} onChange={(event) => setSelectedExpenses((current) => event.target.checked ? [...current, expense.id] : current.filter((id) => id !== expense.id))} /><span><strong>{expense.receipts?.file_name || "Sem comprovante"}</strong><small>{expense.supplier || "Fornecedor não identificado"} · {expense.expense_date || "Sem data"} · {money(expense.amount)}</small></span></label>)}</div><div className="actions"><button type="button" onClick={() => setAssignModalOpen(false)} disabled={busy}>Cancelar</button><button type="button" className="primary" onClick={attachExpenses} disabled={busy || !selectedExpenses.length}>Atribuir {selectedExpenses.length || ""} despesa(s)</button></div></> : <><p className="muted">Não há despesas avulsas disponíveis.</p><Link className="primary" href="/despesas-avulsas">Abrir Despesas Avulsas</Link></>}
+            </section>
+          </div>}
+
+          {mileageModalOpen && <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setMileageModalOpen(false); }}>
+            <section className="modal reportCard reportExpenseModal mileageModal" role="dialog" aria-modal="true" aria-labelledby="mileage-title">
+              <button className="modalClose" type="button" aria-label="Fechar percurso" disabled={busy} onClick={() => setMileageModalOpen(false)}>×</button>
+              <span className="modalEyebrow">Quilometragem</span><h2 id="mileage-title">Lançar Percurso</h2>
+              {!mileageRate ? <p className="warningBox">Nenhuma política ativa com valor por km está disponível para sua conta.</p> : <form onSubmit={(event) => { event.preventDefault(); void saveMileageExpense(); }}>
+                <div className="mileageMode" role="group" aria-label="Forma de cálculo do percurso">
+                  <button type="button" aria-pressed={mileage.source === "manual"} onClick={() => setMileage({ ...mileage, source: "manual", providerDistanceMeters: null, originPoint: null, destinationPoint: null })}>Informar manualmente</button>
+                  <button type="button" aria-pressed={mileage.source === "google_routes"} onClick={() => setMileage({ ...mileage, source: "google_routes", distance: "", providerDistanceMeters: null })}>Selecionar no Google Maps</button>
+                </div>
+                <div className="settingsGrid">
+                  <label>Data<input required type="date" value={mileage.date} onChange={(event) => setMileage({ ...mileage, date: event.target.value })} /></label>
+                  <label>Valor por km<input value={money(mileageRate)} disabled /></label>
+                  <label className="wideField">Origem<input required maxLength={300} value={mileage.origin} onChange={(event) => setMileage({ ...mileage, origin: event.target.value, originPoint: null, providerDistanceMeters: null })} placeholder="Endereço ou local de saída" /></label>
+                  <label className="wideField">Destino<input required maxLength={300} value={mileage.destination} onChange={(event) => setMileage({ ...mileage, destination: event.target.value, destinationPoint: null, providerDistanceMeters: null })} placeholder="Endereço ou local de chegada" /></label>
+                  <label>Distância (km)<input required inputMode="decimal" value={mileage.distance} readOnly={mileage.source === "google_routes"} onChange={(event) => setMileage({ ...mileage, distance: event.target.value, providerDistanceMeters: null })} placeholder="0,00" /></label>
+                  <label>Reembolso calculado<input disabled value={money((parsePositiveBrl(mileage.distance) || 0) * mileageRate)} /></label>
+                  <label className="wideField">Comprovante ({(specificMileagePolicy?.requires_manual_receipt ?? defaultMileagePolicy?.requires_manual_receipt) && mileage.source === "manual" ? "obrigatório" : "opcional"})<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => { setMileageFile(event.target.files?.[0] || null); event.target.value = ""; }} />{mileageFile?.name}</label>
+                </div>
+                {mileage.source === "google_routes" && <div className="googleRoutePanel"><p>Digite endereços completos ou marque os pontos A e B no mapa. O cálculo usa a rota de carro.</p><GoogleRoutePicker
+                  onOrigin={(point) => setMileage((current) => ({ ...current, originPoint: point, origin: `Ponto A (${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)})`, distance: "", providerDistanceMeters: null }))}
+                  onDestination={(point) => setMileage((current) => ({ ...current, destinationPoint: point, destination: `Ponto B (${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)})`, distance: "", providerDistanceMeters: null }))}
+                /><button type="button" onClick={calculateGoogleRoute} disabled={busy || !mileage.origin.trim() || !mileage.destination.trim()}>Calcular distância no Google Maps</button></div>}
+                <div className="actions"><button type="button" onClick={() => setMileageModalOpen(false)} disabled={busy}>Cancelar</button><button type="submit" className="dark" disabled={busy || !mileageRate}>Adicionar percurso</button></div>
+              </form>}
+            </section>
+          </div>}
 
           {manualModalOpen && <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { resetManual(); setManualModalOpen(false); } }}>
             <section className="modal reportCard reportExpenseModal" role="dialog" aria-modal="true" aria-labelledby="manual-expense-title">
@@ -360,7 +482,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
         </>}
       </> : <>
         <label className="workspaceSelector">Empresa <select value={companyId} onChange={(event) => switchCompany(event.target.value)} disabled={busy}>{companies.map(({ company: item }) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <div className="reportGrid"><section className="reportCard"><h2>Novo relatório</h2>{!projects.length && <p className="muted">Nenhum projeto ativo cadastrado nesta empresa. Peça ao administrador para cadastrar ou ativar um projeto.</p>}{reportFields(newForm, setNewForm)}<p className="muted">Moeda: Real (R$). Os aprovadores são definidos no cadastro da equipe.</p><button className="dark" onClick={createReport} disabled={busy || !validForm(newForm)}>Criar rascunho</button></section>
+        <div className="reportGrid"><section className="reportCard"><h2>Novo relatório</h2>{!projects.length && <p className="muted">Nenhum projeto ativo cadastrado nesta empresa. Peça ao administrador para cadastrar ou ativar um projeto.</p>}{reportFields(newForm, setNewForm)}<p className="muted">Moeda: Real (R$). Os aprovadores são definidos no cadastro da equipe.</p><button className="dark" onClick={createReport} disabled={busy || !validForm(newForm)}>Criar relatório</button></section>
           <section className="reportCard"><h2>Seus relatórios</h2><div className="reportFilters"><input aria-label="Buscar relatório" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome" /><select aria-label="Filtrar por status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Todos os status</option>{Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></div><div className="reportList">{visibleReports.map((report) => <Link key={report.id} className="reportListItem" href={`/relatorios/${encodeURIComponent(report.id)}`}><span><strong>{report.name}</strong><small>{report.report_code && `${report.report_code} · `}{statusLabels[report.status] || report.status} · {money(report.total_amount, report.currency)} · {report.report_expenses?.length || 0} despesa(s)</small><small>{members.find((member) => member.user_id === report.owner_id)?.email || "Colaborador"}</small></span><b>›</b></Link>)}{!visibleReports.length && <p className="muted">Nenhum relatório neste filtro.</p>}</div></section></div>
       </>}
     </section>

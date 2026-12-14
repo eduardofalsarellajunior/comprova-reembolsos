@@ -54,7 +54,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await as(employee);
     const legacy = await val("insert into comprova.reports(owner_id,company_id,name,currency,cost_center_id) values($1,$2,'USD history','USD',$3) returning id",employee,company,legacyCenter);
     await db.exec("reset role");
-    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql"]) await migration(file);
+    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql","20261214150023_loose_expenses_and_mileage.sql"]) await migration(file);
     await as(admin);
     const member = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,employee);
     const approver = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,reviewer);
@@ -70,6 +70,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await q("select comprova.set_member_approvers($1,$2,$3::uuid[],null)",company,member,[approver,ownerMember]);
     const payment = await val("insert into comprova.payment_methods(company_id,name) values($1,'Pessoal') returning id",company);
     await q("insert into comprova.expense_categories(company_id,name) values($1,'Alimentação')",company);
+    await q("insert into comprova.mileage_policies(company_id,name,is_default,rate_per_km,allow_manual_rate,requires_manual_receipt) values($1,'Padrão QA',true,1.5,true,false)",company);
     await as(employee);
     const createReport = (currency="BRL",projectId=availableProject,paymentId=payment) => val("insert into comprova.reports(owner_id,company_id,name,currency,project_id,payment_method_id) values($1,$2,'QA report',$3,$4,$5) returning id",employee,company,currency,projectId,paymentId);
     const manual = (report,amount=25,description="Almoço") => val("select comprova.add_manual_report_expense($1,'Restaurante',current_date,$2,'Alimentação',$3,null)",report,amount,description);
@@ -82,6 +83,11 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await assert.rejects(createReport("BRL",foreignProject),/projeto ativo/);
     await assert.rejects(createReport("BRL",project,null),/pagamento ativa/);
     const report = await createReport();
+    const loose = await val("select comprova.add_loose_manual_expense($1,'Fornecedor avulso',current_date,19.9,'Alimentação','Despesa ainda sem relatório',null)",company);
+    assert.equal(await val("select count(*)::int from comprova.report_expenses where expense_id=$1",loose),0,"despesa avulsa permanece sem relatório");
+    const mileage = await val("select comprova.add_mileage_report_expense($1,current_date,'Origem QA','Destino QA',10,'manual',null,null,null)",report);
+    assert.deepEqual((await q("select e.amount::text,d.distance_km::text,d.rate_per_km::text,d.calculation_source from comprova.expenses e join comprova.expense_mileage_details d on d.expense_id=e.id where e.id=$1",mileage)).rows,[{amount:"15.00",distance_km:"10.00",rate_per_km:"1.5000",calculation_source:"manual"}]);
+    assert.equal(await val("select count(*)::int from comprova.report_expenses where report_id=$1 and expense_id=$2",report,mileage),1,"percurso entra no relatório aberto");
     assert.equal(await val("select allocation_percentage::text from comprova.report_projects where report_id=$1",report),"100.00", "escrita legada recebe rateio integral");
     const splitReport = await createReport();
     const split = JSON.stringify([

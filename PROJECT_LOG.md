@@ -426,3 +426,11 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 - Commit `67962be2044173b5399d5d46446503a7478c4a3d` foi publicado em `codex/continuity` e promovido por fast-forward a `main`, sem force. Não houve migration ou alteração de dados.
 - Vercel `dpl_Vp8ZC1iRQkrFZnsuMsUGbyX1Gg83` ficou READY/production no mesmo SHA. `/relatorios` respondeu 200 e `/api/reports` sem sessão preservou 401.
 - Nenhum erro de runtime ou log warning/error/fatal do novo deployment apareceu na janela consultada. A validação visual autenticada não foi concluída porque o Windows bloqueou; nenhum rascunho, despesa, upload ou e-mail foi criado.
+
+## 2026-12-14 14:36 -03:00 — Relatório Aberto, Despesas Avulsas e Percursos concluídos no QA local
+
+- **Interface:** o termo de negócio passou de Rascunho para Relatório Aberto. Detalhes ficam compactos até Editar Detalhes. A caixa de entrada inline saiu e o menu ganhou Despesas Avulsas. Um único Adicionar Despesa oferece Manualmente, Por IA, Lançar Percurso e Atribuir despesas avulsas.
+- **Despesas avulsas:** usa a ausência de vínculo em `report_expenses`, sem nova cópia de despesas. A página permite cadastro manual com comprovante opcional/obrigatório segundo a empresa, leitura por IA e consulta das despesas ainda sem relatório.
+- **Quilometragem:** migration gerada pela CLI cria `expense_mileage_details`, RLS e RPCs para despesa avulsa manual e percurso. O valor do percurso é recalculado no banco pela política efetiva do membro. A interface aceita distância manual ou seleção de pontos/endereço no Google Maps; a API Routes usa chave exclusiva de servidor.
+- **QA:** lint, typecheck, `git diff --check`, build 23/23, Chromium sintético, testes estáticos 3/3 e PGlite 6/6 passaram. O ensaio SQL confirmou avulsa sem relatório e percurso de 10 km a R$ 1,50/km. Falhas intermediárias de `.env`, Google Fonts e porta do mock foram ambientais e corrigidas sem mudar dados reais.
+- **Limites:** nenhuma migration remota, variável Vercel, push à main, deploy, Auth, Storage ou dado real foi alterado. O pacote PGlite foi instalado apenas temporariamente em `node_modules`, sem mudança de `package.json`/lockfile. Produção segue no release `67962be`.
