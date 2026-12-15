@@ -1,6 +1,15 @@
 # INEPAD Reembolso — checkpoint de retomada
 
-## Checkpoint atual — Formulários, valores e paradas validados em QA
+## Checkpoint atual — Formulários e percursos com paradas em produção
+
+- **Atualizado:** 2026-12-15 18:14 -03:00, America/Sao_Paulo. Local/Windows, clone isolado, base `codex/continuity=9212741`. Usuário autorizou a migration e a publicação deste release.
+- **Supabase:** somente a migration aditiva `20261215204754_comprova_mileage_itinerary.sql` foi aplicada em Comercial INEPAD (`xammlyxakxrysjrzdbeq`), histórico remoto `20261215211124`. Coluna ordenada e nova RPC no schema `comprova`; RLS, leitura autenticada e escrita direta bloqueada preservadas. A RPC anterior permanece. O percurso existente ficou com lista de paradas vazia e nenhum total mudou.
+- **Produção:** `main=92127418a5c4242a19ea64cd71bb2e8aadb08409`, push fast-forward. Vercel `dpl_6JapSUq6WCdEUWkDK8zdgToqiZq7`, Next.js/READY, alias `comprova-reembolsos.vercel.app`, build de cerca de 86 s.
+- **Smoke 6/6:** raiz 307 para Relatórios; Login, Relatórios e Despesas Avulsas 200; GET de relatórios e POST de rotas sem sessão 401. Sem warning/error/fatal de runtime na janela de 15 minutos consultada, sem drains. Nenhuma despesa, arquivo ou aprovação de teste criada em produção.
+- **Pendência e próxima ação exata:** administrador cadastra `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` e `GOOGLE_MAPS_ROUTES_API_KEY` em Production e faz redeploy do release ativo. A consulta de metadados confirmou ambas ausentes e Static IPs não habilitado neste projeto. Validar autenticado mapa, sugestões para origem/parada/destino, distância e ordem antes de salvar. O Google real não foi testado.
+- **Continuidade/recuperação:** registro pós-publicação exclusivo em `codex/continuity`; produção fica no SHA funcional. Se houver indisponibilidade, reverter a interface ao deployment `dpl_8WuQemtSWxoR4aApAN2EyqU4e1x4` com autorização, mantendo migration aditiva e dados. Não repetir a migration.
+
+## Checkpoint anterior — Formulários, valores e paradas validados em QA
 
 - **Atualizado:** 2026-12-15 17:54 -03:00, America/Sao_Paulo. Local/Windows, clone separado `inepad-status-20261214`, alias Codex, `codex/continuity` base remota confirmada `a552183`; `main` confirmada em `ae4cfc4`.
 - **Objetivo:** harmonizar botões, impedir letras e exibir reais com centavos e milhar, incluir paradas em sequência e mostrar mapa com autocomplete.
