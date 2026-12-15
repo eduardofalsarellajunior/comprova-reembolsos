@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { approvalEmailMessage, authorizedEmailDispatcher, createEmailProvider, dispatchApprovalEmailBatch, dispatchConfiguredApprovalEmails } from "../lib/email-server.ts";
-import { equalProjectAllocations, hasExpenseFields, isReportDate, normalizeProjectAllocations, parsePositiveBrl } from "../lib/report-validation.ts";
+import { equalProjectAllocations, formatBrlInput, hasExpenseFields, isBrlInputDraft, isReportDate, normalizeProjectAllocations, parsePositiveBrl, settleBrlInput } from "../lib/report-validation.ts";
+import { MAX_MILEAGE_STOPS, parseRouteWaypoints, toGoogleWaypoint } from "../lib/mileage-route.ts";
 
 const { PGlite } = await import(process.env.COMPROVA_PGLITE_MODULE || "@electric-sql/pglite");
 const [admin, employee, reviewer, outsider] = [1,2,3,4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
@@ -54,7 +55,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await as(employee);
     const legacy = await val("insert into comprova.reports(owner_id,company_id,name,currency,cost_center_id) values($1,$2,'USD history','USD',$3) returning id",employee,company,legacyCenter);
     await db.exec("reset role");
-    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql","20261214150023_loose_expenses_and_mileage.sql"]) await migration(file);
+    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql","20261214150023_loose_expenses_and_mileage.sql","20261215204754_comprova_mileage_itinerary.sql"]) await migration(file);
     await as(admin);
     const member = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,employee);
     const approver = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,reviewer);
@@ -88,6 +89,25 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     const mileage = await val("select comprova.add_mileage_report_expense($1,current_date,'Origem QA','Destino QA',10,'manual',null,null,null)",report);
     assert.deepEqual((await q("select e.amount::text,d.distance_km::text,d.rate_per_km::text,d.calculation_source from comprova.expenses e join comprova.expense_mileage_details d on d.expense_id=e.id where e.id=$1",mileage)).rows,[{amount:"15.00",distance_km:"10.00",rate_per_km:"1.5000",calculation_source:"manual"}]);
     assert.equal(await val("select count(*)::int from comprova.report_expenses where report_id=$1 and expense_id=$2",report,mileage),1,"percurso entra no relatório aberto");
+    assert.deepEqual(await val("select intermediate_stops from comprova.expense_mileage_details where expense_id=$1",mileage),[]);
+    const itinerary = (stops, distance=10, source="manual", meters=null) => val(
+      "select comprova.add_mileage_itinerary_expense($1,current_date,'Origem QA','Destino QA',$2::text[],$3,$4,$5,null)",report,stops,distance,source,meters);
+    const byHand = await itinerary(["  Parada A ","Parada B"]);
+    assert.deepEqual(await val("select intermediate_stops from comprova.expense_mileage_details where expense_id=$1",byHand),["Parada A","Parada B"]);
+    const byMap = await itinerary(["Via QA"], 99, "google_routes", 12550);
+    assert.equal(await val("select distance_km::text from comprova.expense_mileage_details where expense_id=$1",byMap),"12.55");
+    assert.equal(await val("select amount::text from comprova.expenses where id=$1",byMap),"18.83");
+    await assert.rejects(itinerary([" "]),/paradas válidas/);
+    await assert.rejects(itinerary(Array(11).fill("Via QA")),/paradas válidas/);
+    await assert.rejects(itinerary(["Via QA"],10.005),/distância positiva/);
+    await assert.rejects(itinerary(["Via QA"],10,"google_routes",null),/modo manual/);
+    await assert.rejects(q("update comprova.expense_mileage_details set intermediate_stops='{}' where expense_id=$1",byHand),/permission denied/);
+    await as(outsider);
+    await assert.rejects(itinerary(["Via QA"]),/não está disponível/);
+    assert.equal(await val("select count(*)::int from comprova.expense_mileage_details where expense_id=$1",byHand),0);
+    await as(null,"anon");
+    await assert.rejects(itinerary(["Via QA"]),/permission denied/);
+    await as(employee);
     assert.equal(await val("select allocation_percentage::text from comprova.report_projects where report_id=$1",report),"100.00", "escrita legada recebe rateio integral");
     const splitReport = await createReport();
     const split = JSON.stringify([
@@ -175,6 +195,28 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     assert.equal(await val("select count(*)::int from auth.users"),4);
     assert.equal(await val("select count(*)::int from storage.objects where bucket_id='untouched' and name='sentinel.txt'"),1);
   } finally { await db.close(); }
+});
+
+test("Brazilian amount inputs reject letters or extra decimals and settle to grouped centavos", () => {
+  for (const value of ["423423fdf","-1,20","1,234","12.34","1e3","9999999999,99"]) assert.equal(isBrlInputDraft(value), false);
+  for (const value of ["", "1234", "1234,", "1234,5", "1.234,56"]) assert.equal(isBrlInputDraft(value), true);
+  assert.equal(settleBrlInput("1234,5"), "1.234,50");
+  assert.equal(settleBrlInput("0"), "0,00");
+  assert.equal(formatBrlInput(1234.56), "1.234,56");
+  assert.equal(parsePositiveBrl("1.234,56"), 1234.56);
+});
+
+test("Google requests preserve order and strictly validate stops and coordinates", () => {
+  const origin = { address: "Origem QA" }, destination = { placeId: "ChIJ-QA" };
+  const stops = [{ latitude: 0, longitude: 0 }, { address: "Parada QA" }];
+  assert.deepEqual(parseRouteWaypoints({ origin, destination, intermediates: stops }), {
+    origin, destination, intermediates: [{ location: { latLng: stops[0] } }, stops[1]],
+  });
+  assert.deepEqual(parseRouteWaypoints({ origin, destination })?.intermediates, []);
+  assert.equal(parseRouteWaypoints({ origin, destination, intermediates: [null] }), null);
+  assert.equal(parseRouteWaypoints({ origin, destination, intermediates: Array(MAX_MILEAGE_STOPS + 1).fill(origin) }), null);
+  assert.equal(toGoogleWaypoint({ latitude: null, longitude: "" }), null);
+  assert.equal(toGoogleWaypoint({ latitude: 91, longitude: 1 }), null);
 });
 
 const mockJob = { id:"00000000-0000-4000-8000-000000000099",lease_token:"lease",attempts:1,recipient:"owner@example.test",payload:{reportName:'<img src=x onerror="alert(1)">&',reportCode:"RMB-TEST",totalAmount:35,currency:"BRL",approvedAt:"2026-11-17T12:00:00Z"} };

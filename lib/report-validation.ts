@@ -7,7 +7,16 @@ export function formatBrlInput(value: string | number | null | undefined) {
   if (value == null || value === "") return "";
   const amount = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(amount)) return String(value).replace(".", ",");
-  return amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+  return amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function isBrlInputDraft(value: string) {
+  return /^(?:\d{0,9}|\d{1,3}(?:\.\d{3}){1,2})(?:,\d{0,2})?$/.test(value);
+}
+
+export function settleBrlInput(value: string) {
+  if (!/[0-9]/.test(value) || !isBrlInputDraft(value)) return "";
+  return formatBrlInput(Number(value.replaceAll(".", "").replace(",", ".")));
 }
 
 export function parsePositiveBrl(value: string | number | null | undefined) {

@@ -89,6 +89,16 @@ try {
 
   $hashes = @{}
   foreach ($relative in $files) {
+    # Preserve the already-versioned template; never copy or stage any .env file from the source.
+    if ($relative -ceq '.env.example') {
+      $sourceTemplate = @(Invoke-CheckedGit -At $source -Arguments @('rev-parse','HEAD:.env.example'))[0]
+      $baseTemplate = @(Invoke-CheckedGit -At $stageRoot -Arguments @('rev-parse','HEAD:.env.example'))[0]
+      & git -C $source diff --quiet HEAD -- .env.example
+      if ($LASTEXITCODE -ne 0 -or $sourceTemplate -ne $baseTemplate) {
+        throw '.env.example mudou; a revisao e publicacao do modelo devem ser manuais.'
+      }
+      continue
+    }
     $sourceFile = Get-SafeFilePath -Root $source -Relative $relative
     $targetFile = Get-SafeFilePath -Root $stageRoot -Relative $relative
     if (!(Test-Path -LiteralPath $sourceFile -PathType Leaf)) { throw "Arquivo do snapshot ausente: $relative" }
@@ -113,13 +123,13 @@ try {
     throw 'Workflows precisam de revisao manual para impedir deploy adicional.'
   }
   if (Test-Path -LiteralPath (Join-Path $stageRoot 'vercel.ts')) { throw 'Configuracao Vercel adicional requer revisao.' }
-  [void](Invoke-CheckedGit -At $stageRoot -Arguments (@('add','--') + $files))
+  [void](Invoke-CheckedGit -At $stageRoot -Arguments (@('add','--') + @($files | Where-Object { $_ -cne '.env.example' })))
   $staged = @(Invoke-CheckedGit -At $stageRoot -Arguments @('diff','--cached','--name-only'))
   foreach ($changed in $staged) { if ($files -notcontains $changed) { throw 'Arquivo staged fora do escopo.' } }
   [void](Invoke-CheckedGit -At $stageRoot -Arguments @('diff','--cached','--check'))
   Write-Output ('Arquivos revisados no snapshot: ' + $files.Count)
   Write-Output ('Arquivos alterados no commit: ' + $staged.Count)
-  foreach ($relative in $files) {
+  foreach ($relative in $hashes.Keys) {
     if ($hashes[$relative] -ne (Get-FileHash -Algorithm SHA256 -LiteralPath (Get-SafeFilePath -Root $source -Relative $relative)).Hash) {
       throw 'Arquivo de origem mudou durante a captura; repita o checkpoint apos estabilizar.'
     }

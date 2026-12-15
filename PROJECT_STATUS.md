@@ -2,6 +2,8 @@
 
 **Referência:** em 14/12/2026 foram publicados Relatório Aberto, Despesas Avulsas e lançamento de percurso manual/Google Maps. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
+**QA de 15/12/2026, ainda não implantado:** botões e modais responsivos, entrada BRL com milhar e centavos, até 10 paradas ordenadas no percurso manual ou pelo Google Maps, mapa ao abrir o modo e sugestões de endereços/locais. A migration `20261215204754_comprova_mileage_itinerary.sql` adiciona os pontos intermediários sem substituir a RPC anterior. Testes locais passaram; a configuração/validação do Google real e a publicação aguardam autorização e chaves apropriadas.
+
 **Publicado em 14/12/2026:** despesas sem vínculo têm página própria; o relatório usa detalhes compactos e um menu único para despesa manual, IA, percurso e atribuição de avulsas. A migration remota `20261214174627` criou a tabela/RPCs protegidas de quilometragem no schema `comprova`. Percurso manual está disponível; o cálculo pelo Google Maps depende das duas chaves restritas ainda não configuradas.
 
 **Publicado:** seleção de múltiplos projetos por relatório, sugestão de divisão igual, edição em padrão brasileiro e soma obrigatória de 100,00%. A migration local `20261201233645_report_project_allocations.sql`, registrada remotamente como `20261202115714`, cria o rateio no schema `comprova`, preserva `reports.project_id` como projeto principal e retropreenche relatórios existentes com 100%. Produção usa `main=0ffb127dcf28cc2e3197e054d1d1944119a5debb`, deployment `dpl_CFTCzj3qecF2fy9kysnZQwNjyFf2` READY.

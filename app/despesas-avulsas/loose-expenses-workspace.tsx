@@ -6,6 +6,7 @@ import { CatalogItem, Company, loadMyCompanies, money, supabase } from "@/lib/wo
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
 import ReceiptWorkspace from "../relatorios/receipt-workspace";
+import BrlInput from "../relatorios/brl-input";
 
 type LooseExpense = {
   id: string; receipt_id: string | null; user_id: string; supplier: string; expense_date: string | null;
@@ -113,8 +114,8 @@ export default function LooseExpensesWorkspace() {
   if (!userId) return <main className="authShell"><div className="authCard"><h2>Entre no INEPAD Reembolso</h2><Link className="primary" href="/login">Ir para o login</Link></div></main>;
   return <main style={{ "--company-accent": company?.brand_color || "#174f84" } as CSSProperties}>
     <section className="results reportWorkspace looseExpensesWorkspace">
-      <div className="resultsHeader"><div><span className="sectionNumber">Organização</span><h1>Despesas Avulsas</h1><p>Registre despesas agora e atribua-as a um relatório quando quiser.</p></div><button className="dark" type="button" onClick={() => setManualOpen(true)} disabled={busy}>Adicionar despesa manualmente</button></div>
-      {notice && <p className="notice reportNotice" role="status">{notice}</p>}
+      <div className="resultsHeader"><div><span className="sectionNumber">Organização</span><h1>Despesas Avulsas</h1><p>Registre despesas agora e atribua-as a um relatório quando quiser.</p></div><button className="expenseButton dark" type="button" onClick={() => { setNotice(""); setManualOpen(true); }} disabled={busy}>Adicionar despesa manualmente</button></div>
+      {notice && !manualOpen && <p className="notice reportNotice" role="status">{notice}</p>}
       {!!companies.length && <label className="workspaceSelector">Empresa <select value={companyId} onChange={(event) => void switchCompany(event.target.value)} disabled={busy}>{companies.map(({ company: item }) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       <section className="reportCard"><h2>Despesas ainda não atribuídas</h2><p className="muted">Estas despesas não fazem parte de nenhum relatório.</p>
         {available.length ? <div className="reportExpenseList">{available.map((expense) => <div className="reportExpenseRow looseExpenseRow" key={expense.id}>
@@ -134,11 +135,11 @@ export default function LooseExpensesWorkspace() {
         <form onSubmit={(event) => { event.preventDefault(); void saveManualExpense(); }}><div className="settingsGrid">
           <label>Fornecedor<input required maxLength={160} value={manual.supplier} onChange={(event) => setManual({ ...manual, supplier: event.target.value })} /></label>
           <label>Data<input required type="date" value={manual.date} onChange={(event) => setManual({ ...manual, date: event.target.value })} /></label>
-          <label>Valor (R$)<input required inputMode="decimal" placeholder="0,00" value={manual.amount} onChange={(event) => setManual({ ...manual, amount: event.target.value })} /></label>
+          <label>Valor (R$)<BrlInput required placeholder="0,00" value={manual.amount} onValueChange={(amount) => setManual((current) => ({ ...current, amount }))} /></label>
           <label>Tipo de despesa<select required value={manual.category} onChange={(event) => setManual({ ...manual, category: event.target.value })}><option value="">Selecione</option>{categories.map((item) => <option key={item.id}>{item.name}</option>)}</select></label>
           <label className="wideField">Descrição da despesa<input required maxLength={1000} value={manual.description} onChange={(event) => setManual({ ...manual, description: event.target.value })} /></label>
           <label className="wideField">Comprovante ({company?.require_receipt ? "obrigatório" : "opcional"})<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => { setManualFile(event.target.files?.[0] || null); event.target.value = ""; }} />{manualFile?.name}</label>
-        </div><div className="actions"><button type="button" onClick={() => setManualOpen(false)} disabled={busy}>Cancelar</button><button type="submit" className="dark" disabled={busy}>Salvar como avulsa</button></div></form>
+        </div>{notice && <p className="notice" role="status">{notice}</p>}<div className="actions"><button type="button" onClick={() => setManualOpen(false)} disabled={busy}>Cancelar</button><button type="submit" className="dark" disabled={busy}>Salvar como avulsa</button></div></form>
       </section>
     </div>}
   </main>;

@@ -6,6 +6,7 @@ import { formatBrlInput, hasExpenseFields, parsePositiveBrl, validExpenseDescrip
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { api, supabase } from "@/lib/workspace-browser";
 import styles from "./receipt-workspace.module.css";
+import BrlInput from "./brl-input";
 
 type PendingFile = {
   id: string;
@@ -597,7 +598,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
             <div className={styles.expenseFields}>
               <label>Fornecedor<input maxLength={160} value={row.supplier} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "supplier", event.target.value)} /></label>
               <label>Data<input type="date" value={row.date} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "date", event.target.value)} /></label>
-              <label>Valor ({row.currency})<input inputMode="decimal" value={amountText} disabled={locked || linked} onChange={(event) => setAmountDrafts((current) => ({ ...current, [row.id]: event.target.value }))} /></label>
+              <label>Valor ({row.currency})<BrlInput value={amountText} disabled={locked || linked} onValueChange={(value) => updateExpense(row.id, "amount", value)} /></label>
               <label>Tipo de despesa<select required value={row.category} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "category", event.target.value)}><option value="">Selecione</option>{row.category && !categoryOptions.includes(row.category) && <option disabled>{row.category}</option>}{categoryOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
               <label className={styles.full}>Descrição da despesa<input required maxLength={1000} value={row.description} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "description", event.target.value)} /></label>
             </div>
@@ -632,7 +633,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
             <td className="source" title={row.sourceFile}><button className="sourceLink" onClick={() => openReceipt(row)}>{row.sourceFile}<span aria-hidden="true">↗</span></button></td>
             <td><input value={row.supplier} onChange={(e) => updateExpense(row.id, "supplier", e.target.value)} /></td>
             <td><input type="date" value={row.date} onChange={(e) => updateExpense(row.id, "date", e.target.value)} /></td>
-            <td><div className="moneyInput"><span>{row.currency === "BRL" ? "R$" : row.currency}</span><input inputMode="decimal" value={amountDrafts[row.id] ?? formatBrlInput(row.amount)} onChange={(e) => updateExpense(row.id, "amount", e.target.value)} /></div></td>
+            <td><div className="moneyInput"><span>{row.currency === "BRL" ? "R$" : row.currency}</span><BrlInput aria-label={`Valor de ${row.sourceFile}`} value={amountDrafts[row.id] ?? formatBrlInput(row.amount)} onValueChange={(value) => updateExpense(row.id, "amount", value)} /></div></td>
             <td><select aria-label="Tipo de despesa" value={row.category} onChange={(e) => updateExpense(row.id, "category", e.target.value)}><option value="">Selecione</option>{row.category && !categoryOptions.includes(row.category) && <option disabled>{row.category}</option>}{categoryOptions.map((category) => <option key={category}>{category}</option>)}</select></td>
             <td><input value={row.description} onChange={(e) => updateExpense(row.id, "description", e.target.value)} /></td>
             <td><span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Alta" : row.confidence === "media" ? "Revisar" : "Baixa"}</span></td>

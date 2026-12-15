@@ -1,7 +1,8 @@
 // Local, synthetic browser integration test. This does NOT validate production,
 // real Supabase/RLS, Microsoft 365, email delivery, or bank information.
 // Build a disposable copy without .env, using NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:56443
-// and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=offline-test-publishable, then run:
+// and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=offline-test-publishable,
+// NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=offline-qa-maps, then run:
 // QA_APP_ROOT=<absolute temporary build directory> node tests/settings-v2.browser.mjs
 // Optional: QA_SUPABASE_PORT (must match the build), QA_CHROME_PATH.
 // Chrome profile/screenshots stay under the OS temporary directory, never in Git.
@@ -83,6 +84,7 @@ const personalFields = [
 async function readJson(request) { const chunks = []; for await (const chunk of request) chunks.push(chunk); return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); }
 function filteredRows(table, params) {
   return (rest[table] || []).filter((row) => [...params].every(([key, condition]) => {
+    if (key === "select" && table === "expenses" && condition.includes("receipts!inner(")) return Boolean(row.receipts);
     if (["select", "order", "limit", "offset"].includes(key)) return true;
     if (key === "or") return condition.replace(/^\(|\)$/g, "").split(",").some((entry) => { const [field, op, value] = entry.split("."); return op === "eq" && String(row[field]) === value; });
     if (condition.startsWith("eq.")) return String(row[key]) === condition.slice(3);
@@ -92,6 +94,16 @@ function filteredRows(table, params) {
 }
 function simulateRpc(name, args) {
   rpcCalls.push({ name, args });
+  if (name === "add_mileage_itinerary_expense") {
+    const report = rest.reports.find((row) => row.id === args.p_report_id);
+    assert.ok(report?.status === "draft");
+    const id = crypto.randomUUID();
+    rest.expenses.push({ id, user_id: userId, expense_date: args.p_date, supplier: "Percurso QA",
+      amount: Math.round(args.p_distance_km * 150) / 100, currency: "BRL", category: "Categoria fictícia", description: "Percurso fictício",
+      entry_source: "manual", expense_mileage_details: { origin: args.p_origin, destination: args.p_destination, intermediate_stops: args.p_intermediate_stops } });
+    report.report_expenses.push({ expense_id: id, position: report.report_expenses.length });
+    return id;
+  }
   if (name === "is_company_admin") return rest.company_members[0].role === "admin";
   if (name === "update_my_company_member_profile") {
     assert.deepEqual(Object.keys(args).sort(), ["p_company_id", "p_department_id", "p_job_title_id", "p_profile"]);
@@ -258,6 +270,7 @@ try {
   const pending = new Map();
   const exceptions = [];
   const blockedRequests = [];
+  const mapRequests = [];
   let id = 0;
   const cmd = (method, params = {}) => new Promise((resolveCommand, reject) => { const key = ++id; pending.set(key, { resolveCommand, reject }); ws.send(JSON.stringify({ id: key, method, params })); });
   ws.addEventListener("message", ({ data }) => {
@@ -266,7 +279,31 @@ try {
     if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
       const url = new URL(request.url);
-      if (["http:", "https:"].includes(url.protocol) && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+      const fulfill = (body, type) => void cmd("Fetch.fulfillRequest", { requestId, responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: type }], body: Buffer.from(body).toString("base64") }).catch(() => {});
+      if (url.hostname === "maps.googleapis.com" && url.pathname === "/maps/api/js") {
+        fulfill(`window.google = { maps: {
+          Marker: class { setMap() {} }, LatLngBounds: class { extend() {} },
+          async importLibrary(name) {
+            if(name === 'maps') return {Map: class {
+              constructor(node) { node.textContent = 'Mapa QA simulado'; }
+              addListener() { return {remove() {}}; }
+              fitBounds() {} panTo() {}
+            }, Polyline: class { setMap() {} }};
+            if(name === 'places') return {AutocompleteSessionToken: class {}, AutocompleteSuggestion: {
+              async fetchAutocompleteSuggestions({input}) {
+                window.__qaSearches ||= []; window.__qaSearches.push(input);
+                const label = input + ' QA';
+                return {suggestions:[{placePrediction:{placeId: input.replaceAll(' ', '_'), text: {toString: () => label },
+                  toPlace: () => ({async fetchFields() {this.location = {lat: () => -21, lng: () => -47};}})}}]};
+              }}};
+            return {};
+          }
+        }}; window.inepadGoogleMapsReady?.();`, "application/javascript");
+      } else if (url.origin === origin && url.pathname === "/api/maps/route" && request.method === "POST") {
+        mapRequests.push(JSON.parse(request.postData));
+        fulfill(JSON.stringify({ distanceMeters: 12550, distanceKm: 12.55, encodedPolyline: null }), "application/json");
+      } else if (["http:", "https:"].includes(url.protocol) && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
         blockedRequests.push(url.origin); void cmd("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
       } else void cmd("Fetch.continueRequest", { requestId }).catch(() => {});
     }
@@ -361,6 +398,14 @@ try {
   await cmd("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   await waitFor(async () => (await fetch(origin + "/login")).ok, "Next local pronto");
+  const routeEndpoint = (body, authenticated = false) => fetch(origin + "/api/maps/route", {
+    method: "POST", headers: { "Content-Type": "application/json", ...(authenticated ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  assert.equal((await routeEndpoint({})).status, 401, "API de rota real nega chamadas sem sessão.");
+  const exampleRoute = { origin: { address: "Origem QA" }, destination: { address: "Destino QA" } };
+  assert.equal((await routeEndpoint({ ...exampleRoute, intermediates: [null] }, true)).status, 400, "API de rota real rejeita parada inválida.");
+  assert.equal((await routeEndpoint({ ...exampleRoute, intermediates: [{ address: "Parada QA" }] }, true)).status, 503, "API de rota real não tenta Google sem chave.");
   await cmd("Page.navigate", { url: origin + "/login" });
   await waitFor(() => present('input[type="password"]'), "login fictício");
   await waitFor(() => evaluate("Object.keys(document.querySelector('input[type=email]')).some((key) => key.startsWith('__reactProps$') && typeof document.querySelector('input[type=email]')[key].onChange === 'function')"), "hidratação do formulário de login");
@@ -609,11 +654,60 @@ try {
   await waitFor(() => present('section[aria-labelledby="mileage-title"]'), "janela de lançamento de percurso");
   assert.ok(await bodyIncludes("Informar manualmente"));
   assert.ok(await bodyIncludes("Selecionar no Google Maps"));
-  await click('button[aria-label="Fechar percurso"]');
+  const mileageScope = 'document.querySelector(\'section[aria-labelledby="mileage-title"]\')';
+  await fillLabel("Data", "2026-11-17", mileageScope);
+  await clickText(".mileageMode ~ fieldset button", "+ Adicionar parada");
+  await fillLabel("Origem", "Origem Manual QA", mileageScope);
+  await fillLabel("Parada 1", "Parada Manual QA", mileageScope);
+  await fillLabel("Destino final", "Destino Manual QA", mileageScope);
+  await fillLabel("Distância total", "10,00", mileageScope);
+  await clickText(".mileageModal button", "Adicionar percurso");
+  await waitFor(() => bodyIncludes("Origem Manual QA → Parada Manual QA → Destino Manual QA"), "trajeto manual completo no relatório");
+  assert.deepEqual(rpcCalls.filter(({name}) => name === "add_mileage_itinerary_expense").at(-1)?.args.p_intermediate_stops, ["Parada Manual QA"]);
+  await clickText("button", "Adicionar Despesa");
+  await clickText(".addExpenseOptions button strong", "Lançar Percurso");
+  await clickText(".mileageMode button", "Selecionar no Google Maps");
+  await waitFor(() => bodyIncludes("Mapa QA simulado"), "mapa abre ao selecionar o modo Google");
+  await fillLabel("Data", "2026-11-17", mileageScope);
+  await clickText(".mileageItinerary button", "+ Adicionar parada");
+  const chooseAddress = async (index, query) => {
+    const selector = `.mileagePoint:nth-of-type(${index}) input[role=combobox]`;
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+    await fill(selector, query);
+    await waitFor(() => bodyIncludes(query + " QA"), `autocomplete ${query}`);
+    await clickText(".routeSuggestions li", query + " QA");
+  };
+  await chooseAddress(1, "Origem");
+  await chooseAddress(2, "Parada");
+  await chooseAddress(3, "Destino");
+  await clickText(".mileageItinerary button", "Calcular distância no Google Maps");
+  await waitFor(() => bodyIncludes("12,55 km"), "distância Google calculada com parada");
+  assert.deepEqual(mapRequests.at(-1), { origin: { placeId: "Origem" }, intermediates: [{ placeId: "Parada" }], destination: { placeId: "Destino" } });
+  await click('button[aria-label="Remover parada 1"]');
+  assert.ok(await evaluate("document.querySelector('.mileageModal button[type=submit]').disabled"), "Alterar o trajeto deve invalidar o cálculo anterior.");
+  await clickText(".mileageItinerary button", "+ Adicionar parada");
+  await chooseAddress(2, "Outra Parada");
+  await clickText(".mileageItinerary button", "Calcular distância no Google Maps");
+  await waitFor(() => bodyIncludes("12,55 km"), "recálculo do trajeto alterado");
+  await cmd("Emulation.setDeviceMetricsOverride", { width: 390, height: 820, deviceScaleFactor: 1, mobile: true });
+  await waitFor(() => evaluate("innerWidth === 390"), "viewport móvel");
+  const mobileMileage = await evaluate("(() => { const m = document.querySelector('.mileageModal'); return { width:m.clientWidth, scroll:m.scrollWidth, mapHeight:document.querySelector('.googleMapCanvas').clientHeight }; })()");
+  assert.ok(mobileMileage.scroll <= mobileMileage.width + 1 && mobileMileage.mapHeight >= 200, `Janela do percurso deve caber no celular: ${JSON.stringify(mobileMileage)}`);
+  await screenshot("percurso-google-paradas-mobile.png");
+  await clickText(".mileageModal button", "Adicionar percurso");
+  await waitFor(() => bodyIncludes("Origem QA → Outra Parada QA → Destino QA"), "trajeto calculado completo no relatório");
+  assert.equal(rpcCalls.filter(({name}) => name === "add_mileage_itinerary_expense").at(-1)?.args.p_provider_distance_meters, 12550);
+  await cmd("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   await clickText("button", "Adicionar Despesa");
   await evaluate("Array.from(document.querySelectorAll('.addExpenseOptions button')).find((button) => button.querySelector('strong')?.textContent.trim() === 'Manualmente').click()");
   await waitFor(() => present('section[aria-labelledby="manual-expense-title"]'), "janela de despesa manual");
-  assert.ok(await present('input[placeholder="0,00"]'), "A despesa manual deve orientar vírgula decimal.");
+  const manualAmount = '.reportExpenseModal input[placeholder="0,00"]';
+  await evaluate(`document.querySelector(${JSON.stringify(manualAmount)}).focus()`);
+  await cmd("Input.insertText", { text: "423423fdf" });
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(manualAmount)}).value`), "");
+  await cmd("Input.insertText", { text: "1234,5" });
+  await evaluate(`document.querySelector(${JSON.stringify(manualAmount)}).blur()`);
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(manualAmount)}).value`), "1.234,50");
   await click('button[aria-label="Fechar despesa manual"]');
   await clickText("button", "Adicionar Despesa");
   await evaluate("Array.from(document.querySelectorAll('.addExpenseOptions button')).find((button) => button.querySelector('strong')?.textContent.trim() === 'Por IA').click()");
@@ -641,6 +735,8 @@ try {
   assert.ok((await evaluate("window.__qaClipboard.at(-1)")).includes("51,80"), "A exportação deve usar o mesmo valor revisado.");
   const writesBeforeInvalid = expenseWrites.length;
   await fill(historyAmount, "51,800");
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(historyAmount)}).value`), "51,80", "Entrada com três decimais rejeitada.");
+  await fill(historyAmount, "0");
   await clickText(`${history} button`, "Salvar");
   await waitFor(() => bodyIncludes("valor positivo em reais"), "bloqueio de centavos inválidos");
   assert.equal(expenseWrites.length, writesBeforeInvalid, "Um valor inválido não pode gerar PATCH.");

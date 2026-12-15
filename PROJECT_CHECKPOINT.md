@@ -1,5 +1,14 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — Formulários, valores e paradas validados em QA
+
+- **Atualizado:** 2026-12-15 17:54 -03:00, America/Sao_Paulo. Local/Windows, clone separado `inepad-status-20261214`, alias Codex, `codex/continuity` base remota confirmada `a552183`; `main` confirmada em `ae4cfc4`.
+- **Objetivo:** harmonizar botões, impedir letras e exibir reais com centavos e milhar, incluir paradas em sequência e mostrar mapa com autocomplete.
+- **Etapa concluída:** revisão de estilos e formulários; entrada BRL reutilizável; mapa, sugestões e cálculo ordenado; migration aditiva isolada gerada pela CLI com coluna de paradas e RPC, preservando a anterior. Arquivos: `app/globals.css`, `app/relatorios/`, `app/despesas-avulsas/loose-expenses-workspace.tsx`, `app/api/maps/route/route.ts`, `lib/mileage-route.ts`, `lib/report-validation.ts`, migration, README e manifesto.
+- **Validação concluída:** ESLint, build Next/TypeScript 23/23, 11 testes (incluindo PostgreSQL descartável), `git diff --check` e Chromium desktop/mobile passaram. O navegador confirmou persistência do trajeto manual e do trajeto Google simulado, autocomplete, invalidação após editar uma parada e entrada monetária; API real local retornou 401/400/503 nos cenários seguros. Ajustados transbordamento do aviso no celular e fidelidade do mock para a junção interna do histórico. Nenhuma chamada real ao Google ou ao banco compartilhado.
+- **Sincronização:** somente em `codex/continuity`, sobre a base confirmada; conferir o SHA do snapshot no GitHub. Produção não foi alterada.
+- **Próxima ação exata:** após nova autorização explícita para publicar, conferir os refs e o Supabase de destino, aplicar/verificar a migration aditiva antes do front e verificar se as chaves restritas para Maps JavaScript, Places API (New) e Routes API estão configuradas. Sem chaves, homologar o modo manual e manter o Google como pendência. Não repetir as migrations anteriores.
+
 ## Checkpoint atual — Relatório Aberto, Despesas Avulsas e Percursos publicados
 
 - **Atualizado:** 2026-12-14 14:50 -03:00, America/Sao_Paulo.
