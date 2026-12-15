@@ -2,6 +2,8 @@
 
 **Referência:** em 15/12/2026 foram publicados o ajuste dos formulários de despesas, valores em padrão brasileiro e percursos com paradas. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
+**Piloto Geoapify — ainda fora da produção:** nova opção de mapa Leaflet no formulário de percurso, com sugestões de endereços no Brasil, pontos selecionáveis no mapa e cálculo com até dez paradas intermediárias. `GEOAPIFY_API_KEY` só no servidor. Cota de 1.500 créditos estimados por dia para o app; o lançamento manual permanece disponível. A migration `20261215212755_comprova_geoapify_pilot.sql` foi versionada para teste; não foi executada remotamente. O Google Routes anterior permanece compatível. Falta homologação com chave real em ambiente isolado.
+
 **Publicado em 15/12/2026:** botões e modais responsivos, entrada BRL com milhar e centavos, até 10 paradas ordenadas no percurso manual ou pelo Google Maps, mapa ao abrir o modo e sugestões de endereços/locais. A migration `20261215204754_comprova_mileage_itinerary.sql`, registrada remotamente como `20261215211124`, adiciona os pontos intermediários sem substituir a RPC anterior. Percurso manual disponível; mapa e sugestões reais aguardam as chaves Google e a homologação.
 
 **Publicado em 14/12/2026:** despesas sem vínculo têm página própria; o relatório usa detalhes compactos e um menu único para despesa manual, IA, percurso e atribuição de avulsas. A migration remota `20261214174627` criou a tabela/RPCs protegidas de quilometragem no schema `comprova`. Percurso manual está disponível; o cálculo pelo Google Maps depende das duas chaves restritas ainda não configuradas.
@@ -27,7 +29,7 @@
 | Web | Next.js App Router 16.2.6, React 19, TypeScript, Tailwind/CSS. `app/page.tsx` redireciona a Relatórios, `app/login` trata o acesso, e `app/empresa` encaminha para `app/configuracoes`. |
 | Sessão | Supabase Auth com e-mail/senha e fluxo para Microsoft/Office 365. Sessão e acesso encadeados à identidade e aos vínculos da empresa; quatro perfis: administrador, aprovador, colaborador e financeiro. |
 | Banco e arquivos | Supabase compartilhado de destino, project ref `xammlyxakxrysjrzdbeq`, schema exclusivo `comprova` exposto na Data API com RLS. Buckets privados `comprova-documents`, `comprova-uploads` e `comprova-recordings`. Configuração de acesso em `lib/supabase`; migrations em `supabase/migrations`. |
-| Negócio | `app/api/analyze` aciona o serviço de leitura no servidor; `app/api/reports`, `approval-flows`, `approvals` e `policies` servem os fluxos. `app/api/maps/route` calcula distância no Google Routes após autenticação. O banco valida papéis, submissão, decisões e a política de quilometragem. |
+| Negócio | `app/api/analyze` aciona o serviço de leitura no servidor; `app/api/reports`, `approval-flows`, `approvals` e `policies` servem os fluxos. `app/api/maps/route` é o Google Routes legado. O piloto `app/api/maps/geoapify` autentica e limita mapa, sugestões e rotas. O banco valida papéis, submissão, decisões e política de quilometragem. |
 | Integrações | `app/api/vexpenses` e `lib/vexpenses.ts` suportam consulta/envio e o fluxo assistido; anexos podem exigir a interface da VExpenses. `app/api/integrations/conta-azul` tem base de OAuth/mapeamento/fila; produção não foi ativada. `vercel.json` está vazio de cron. |
 | Deploy | GitHub integrado à Vercel; push a `main` pode disparar produção. Setup e nomes de variáveis em [README.md](README.md); configuração de credenciais é independente por ambiente/conta. |
 

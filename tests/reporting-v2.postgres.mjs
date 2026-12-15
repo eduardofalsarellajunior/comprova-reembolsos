@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { approvalEmailMessage, authorizedEmailDispatcher, createEmailProvider, dispatchApprovalEmailBatch, dispatchConfiguredApprovalEmails } from "../lib/email-server.ts";
 import { equalProjectAllocations, formatBrlInput, hasExpenseFields, isBrlInputDraft, isReportDate, normalizeProjectAllocations, parsePositiveBrl, settleBrlInput } from "../lib/report-validation.ts";
 import { MAX_MILEAGE_STOPS, parseRouteWaypoints, toGoogleWaypoint } from "../lib/mileage-route.ts";
+import { geoapifyRouteUrl, geoapifySearchUrl, geoapifyTileUrl, parseGeoapifyRoute, parsePilotPoints, parseSuggestionResults } from "../lib/geoapify-maps.ts";
 
 const { PGlite } = await import(process.env.COMPROVA_PGLITE_MODULE || "@electric-sql/pglite");
 const [admin, employee, reviewer, outsider] = [1,2,3,4].map(n => `00000000-0000-4000-8000-00000000000${n}`);
@@ -55,7 +56,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await as(employee);
     const legacy = await val("insert into comprova.reports(owner_id,company_id,name,currency,cost_center_id) values($1,$2,'USD history','USD',$3) returning id",employee,company,legacyCenter);
     await db.exec("reset role");
-    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql","20261214150023_loose_expenses_and_mileage.sql","20261215204754_comprova_mileage_itinerary.sql"]) await migration(file);
+    for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql","20261214150023_loose_expenses_and_mileage.sql","20261215204754_comprova_mileage_itinerary.sql","20261215212755_comprova_geoapify_pilot.sql"]) await migration(file);
     await as(admin);
     const member = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,employee);
     const approver = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,reviewer);
@@ -97,6 +98,26 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     const byMap = await itinerary(["Via QA"], 99, "google_routes", 12550);
     assert.equal(await val("select distance_km::text from comprova.expense_mileage_details where expense_id=$1",byMap),"12.55");
     assert.equal(await val("select amount::text from comprova.expenses where id=$1",byMap),"18.83");
+    const geo = await itinerary(["Parada Geoapify QA"], 99, "geoapify", 12550);
+    assert.deepEqual((await q("select distance_km::text, calculation_source, provider_distance_meters, intermediate_stops from comprova.expense_mileage_details where expense_id=$1",geo)).rows,
+      [{distance_km:"12.55",calculation_source:"geoapify",provider_distance_meters:12550,intermediate_stops:["Parada Geoapify QA"]}]);
+    assert.equal(await val("select comprova.reserve_geoapify_pilot_usage(0)"),true);
+    for (let i = 0; i < 8; i++) assert.equal(await val("select comprova.reserve_geoapify_pilot_usage(748)"),true);
+    assert.equal(await val("select comprova.reserve_geoapify_pilot_usage(17)"),false);
+    assert.equal(await val("select comprova.reserve_geoapify_pilot_usage(16)"),true);
+    assert.equal(await val("select comprova.reserve_geoapify_pilot_usage(1)"),false);
+    await assert.rejects(q("select * from comprova.geoapify_pilot_usage"),/permission denied/);
+    await as("00000000-0000-4000-8000-000000000049");
+    await assert.rejects(q("select comprova.reserve_geoapify_pilot_usage(1)"),/vínculo ativo/);
+    await as(null,"anon");
+    await assert.rejects(q("select comprova.reserve_geoapify_pilot_usage(1)"),/permission denied/);
+    await as(admin);
+    await q("update comprova.mileage_policies set requires_manual_receipt=true where company_id=$1",company);
+    await as(employee);
+    await assert.rejects(itinerary(["Via QA"],99,"geoapify",12550),/exige comprovante/);
+    await as(admin);
+    await q("update comprova.mileage_policies set requires_manual_receipt=false where company_id=$1",company);
+    await as(employee);
     await assert.rejects(itinerary([" "]),/paradas válidas/);
     await assert.rejects(itinerary(Array(11).fill("Via QA")),/paradas válidas/);
     await assert.rejects(itinerary(["Via QA"],10.005),/distância positiva/);
@@ -217,6 +238,21 @@ test("Google requests preserve order and strictly validate stops and coordinates
   assert.equal(parseRouteWaypoints({ origin, destination, intermediates: Array(MAX_MILEAGE_STOPS + 1).fill(origin) }), null);
   assert.equal(toGoogleWaypoint({ latitude: null, longitude: "" }), null);
   assert.equal(toGoogleWaypoint({ latitude: 91, longitude: 1 }), null);
+});
+
+test("Geoapify encodes Brazil search and the ordered itinerary, accepts only bounded map tiles, and returns meters plus usable geometry", () => {
+  const points = [{ latitude: -21.17, longitude: -47.8 }, { latitude: -21.18, longitude: -47.81 }, { latitude: -21.19, longitude: -47.82 }];
+  assert.deepEqual(parsePilotPoints(points), points);
+  assert.equal(parsePilotPoints([points[0], { latitude: 45, longitude: -47.81 }]), null);
+  assert.equal(parsePilotPoints(Array(13).fill(points[0])), null);
+  assert.equal(geoapifyRouteUrl(points, "fake").searchParams.get("waypoints"), "-21.17,-47.8|-21.18,-47.81|-21.19,-47.82");
+  assert.equal(geoapifySearchUrl("Praça QA", "fake").searchParams.get("filter"), "countrycode:br");
+  assert.equal(geoapifyTileUrl(new URLSearchParams("z=11&x=2048&y=300"),"fake"), null);
+  assert.equal(geoapifyTileUrl(new URLSearchParams("z=11&x=500&y=300"),"fake")?.hostname, "maps.geoapify.com");
+  assert.deepEqual(parseSuggestionResults({results:[{formatted:"Origem QA",lat:-21.17,lon:-47.8}]}),[{label:"Origem QA",coordinates:points[0]}]);
+  assert.deepEqual(parseGeoapifyRoute({features:[{properties:{distance:12550},
+    geometry:{type:"MultiLineString", coordinates:[[[-47.8,-21.17],[-47.81,-21.18]],[[-47.81,-21.18],[-47.82,-21.19]]]}}]}),
+    {distanceMeters:12550,distanceKm:12.55,segments:[[[-21.17,-47.8],[-21.18,-47.81]],[[-21.18,-47.81],[-21.19,-47.82]]]});
 });
 
 const mockJob = { id:"00000000-0000-4000-8000-000000000099",lease_token:"lease",attempts:1,recipient:"owner@example.test",payload:{reportName:'<img src=x onerror="alert(1)">&',reportCode:"RMB-TEST",totalAmount:35,currency:"BRL",approvedAt:"2026-11-17T12:00:00Z"} };

@@ -1,5 +1,14 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — Piloto Geoapify validado localmente
+
+- **Atualizado:** 2026-12-15 18:41 -03:00 (America/Sao_Paulo). Local/Windows, Codex, clone separado `inepad-continuity-a803a09003ad4ee98916fde008acaae9`, base remota `codex/continuity=40ba6be`; `main=9212741` confirmada.
+- **Concluído:** implementados mapa Leaflet, busca e rota Geoapify dentro do app autenticado; chave prevista só no servidor; crédito interno compartilhado com margem para a franquia de 3.000/dia; modo manual preservado. Migration `20261215212755_comprova_geoapify_pilot.sql` criada apenas localmente, registra fonte do cálculo e mantém exigência de comprovante quando a política do membro exigir.
+- **Arquivos:** `app/api/maps/geoapify/route.ts`, `lib/geoapify-maps.ts`, `app/relatorios/geoapify-route-picker.tsx`, integração de Relatórios e CSS, dependências Leaflet, migration, testes, README e manifesto de continuidade. Sem credenciais nem dados reais.
+- **Verificado:** 12 testes (incluindo PostgreSQL descartável, limite, permissão e fonte do cálculo), lint e verificação de diff passaram. Build Next/TypeScript 24/24 passou; acertos intermediários: DNS de fontes no sandbox e tipagem da camada Leaflet. Chromium sintético desktop/celular passou pelo endpoint real local com mapa, busca, A → B → C, alteração de parada e recálculo, 429 antes do provedor, modo manual e gravação do relatório. Sem migração remota, alterações de configuração, deploy ou teste com provedor real.
+- **Sincronização:** levar este checkpoint e o código juntos exclusivamente para `codex/continuity` pelo script de publicação, conferindo o SHA remoto; não integrar à `main`.
+- **Próxima ação exata:** usar um projeto Free dedicado para obter a chave, configurar `GEOAPIFY_API_KEY` somente no servidor de um ambiente isolado com a migration aplicada e homologar percurso com uma parada e endereços de teste conhecidos, sem enviar relatório para aprovação. Se usar Vercel, confirmar que o ambiente não aponta para produção antes de configurar ou testar.
+
 ## Checkpoint atual — Formulários e percursos com paradas em produção
 
 - **Atualizado:** 2026-12-15 18:14 -03:00, America/Sao_Paulo. Local/Windows, clone isolado, base `codex/continuity=9212741`. Usuário autorizou a migration e a publicação deste release.

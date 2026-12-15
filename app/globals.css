@@ -201,6 +201,8 @@ footer p { margin:0; }
 .googleMapPicker { margin:10px 0; }
 .googleMapCanvas { width:100%; height:clamp(215px,32dvh,320px); border:1px solid #aac7df; border-radius:9px; background:#e8f0f5; }
 .googleMapPicker>p { margin:8px 0 0; }
+.googleMapCanvas.leaflet-container { isolation:isolate; }
+.mileageMapPin { display:grid; place-items:center; border:2px solid white; border-radius:50%; background:#174f84; color:white; font-weight:800; box-shadow:0 2px 5px #0005; }
 .looseExpensesWorkspace .reader { margin-top:14px; }
 .looseExpenseRow { grid-template-columns:minmax(130px,1.5fr) minmax(100px,1fr) 110px 110px 90px 70px; }
 .selectExpenseList { display:flex; flex-direction:column; gap:6px; max-height:360px; overflow:auto; }

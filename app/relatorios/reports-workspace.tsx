@@ -7,9 +7,10 @@ import { api, CatalogItem, Company, loadMyCompanies, Member, money, supabase } f
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { equalProjectAllocations, formatBrlInput, formatPercentageInput, hasExpenseFields, normalizeProjectAllocations, parseAllocationPercentage, parsePositiveBrl, REPORT_CURRENCY, validExpenseDescription } from "@/lib/report-validation";
 import ReceiptWorkspace from "./receipt-workspace";
-import GoogleRoutePicker, { GoogleAddressField, hasGoogleMapsKey } from "./google-route-picker";
+import GeoapifyRoutePicker, { GeoapifyAddressField } from "./geoapify-route-picker";
 import BrlInput from "./brl-input";
-import { MAX_MILEAGE_STOPS, routePointPayload, type MapPoint, type RoutePoint, type RouteResult } from "@/lib/mileage-route";
+import { MAX_MILEAGE_STOPS, type MapPoint, type RoutePoint } from "@/lib/mileage-route";
+import { GEOAPIFY_MAP_ENDPOINT, type GeoapifyRoute } from "@/lib/geoapify-maps";
 
 type Report = {
   id: string; company_id: string; owner_id: string; name: string; description: string; notes: string;
@@ -37,9 +38,9 @@ type MileageLink = { member_id: string; policy_id: string };
 const emptyForm: Form = { name: "", description: "", notes: "", projectAllocations: [], paymentMethodId: "" };
 const emptyManual = { supplier: "", date: "", amount: "", category: "", description: "" };
 const emptyMileage = {
-  date: "", distance: "", source: "manual" as "manual" | "google_routes",
+  date: "", distance: "", source: "manual" as "manual" | "geoapify",
   points: [{ id: 0, label: "" }, { id: 1, label: "" }] as RoutePoint[], nextPointId: 2,
-  googleResult: null as RouteResult | null,
+  mapResult: null as GeoapifyRoute | null,
 };
 const statusLabels: Record<string, string> = { draft: "Relatório Aberto", rejected: "Rejeitado", submitted: "Em aprovação", approved: "Aprovado", paid: "Pago", cancelled: "Cancelado" };
 function formFromReport(report: Report): Form {
@@ -79,6 +80,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const [mileageModalOpen, setMileageModalOpen] = useState(false);
   const [detailsEditing, setDetailsEditing] = useState(false);
   const [mileage, setMileage] = useState(emptyMileage);
+  const [geoapifyConfigured, setGeoapifyConfigured] = useState<boolean | null>(null);
   const [mileageFile, setMileageFile] = useState<File | null>(null);
   const [newForm, setNewForm] = useState<Form>(emptyForm);
   const [editOverride, setEditOverride] = useState<{ reportId: string; form: Form } | null>(null);
@@ -107,7 +109,10 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const specificMileagePolicy = mileagePolicies.find((policy) => policy.id === linkedMileagePolicyId && policy.active);
   const mileageRate = Number(specificMileagePolicy?.rate_per_km ?? defaultMileagePolicy?.rate_per_km ?? 0);
   const mileagePointsReady = mileage.points.every((point) => point.label.trim().length >= 2);
-  const mileageDistance = mileage.source === "manual" ? parsePositiveBrl(mileage.distance) : mileage.googleResult?.distanceKm;
+  const mileageDistance = mileage.source === "manual" ? parsePositiveBrl(mileage.distance) : mileage.mapResult?.distanceKm;
+  const mileageReceiptRequired = specificMileagePolicy?.requires_manual_receipt ?? defaultMileagePolicy?.requires_manual_receipt ?? false;
+  const mileageMapActive = mileage.source === "geoapify" && geoapifyConfigured === true;
+  const mileageMapPointsReady = mileage.points.every((point) => !!point.coordinates);
   const validForm = (form: Form) => {
     const allocations = normalizeProjectAllocations(form.projectAllocations);
     return !!form.name.trim() && !!allocations
@@ -306,13 +311,20 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
     });
   }
   function setMileagePoint(point: RoutePoint) {
-    setMileage((current) => ({ ...current, googleResult: null, points: current.points.map((item) => item.id === point.id ? point : item) }));
+    setMileage((current) => ({ ...current, mapResult: null, points: current.points.map((item) => item.id === point.id ? point : item) }));
     setNotice("");
   }
 
-  function locateMileagePoint(id: number, placeId: string, coordinates: MapPoint) {
-    setMileage((current) => ({ ...current, points: current.points.map((item) =>
-      item.id === id && item.placeId === placeId ? { ...item, coordinates } : item) }));
+  function openMileageMap() {
+    setMileage((current) => ({ ...current, source: "geoapify" }));
+    setNotice("");
+    if (geoapifyConfigured === true) return;
+    void run(async () => {
+      const { configured } = await api<{ configured: boolean }>(GEOAPIFY_MAP_ENDPOINT, {
+        method: "POST", body: JSON.stringify({ action: "status" }),
+      });
+      setGeoapifyConfigured(configured);
+    });
   }
 
   function pickMileagePoint(coordinates: MapPoint) {
@@ -323,19 +335,17 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       label: `Ponto ${String.fromCharCode(65 + index)} (${coordinates.latitude.toFixed(6)}, ${coordinates.longitude.toFixed(6)})` });
   }
 
-  async function calculateGoogleRoute() {
-    if (!mileagePointsReady || busy) return;
+  async function calculateMileageRoute() {
+    if (!mileageMapPointsReady || busy) return;
     await run(async () => {
-      const points = mileage.points.map(routePointPayload);
-      setMileage((current) => ({ ...current, googleResult: null }));
-      const result = await api<RouteResult>("/api/maps/route", {
+      const points = mileage.points.map(({ coordinates }) => coordinates);
+      setMileage((current) => ({ ...current, mapResult: null }));
+      const result = await api<GeoapifyRoute>(GEOAPIFY_MAP_ENDPOINT, {
         method: "POST",
-        body: JSON.stringify({
-          origin: points[0], intermediates: points.slice(1, -1), destination: points.at(-1),
-        }),
+        body: JSON.stringify({ action: "route", points }),
       });
-      setMileage((current) => ({ ...current, googleResult: result }));
-      setNotice(`Distância calculada pelo Google Maps: ${formatBrlInput(result.distanceKm)} km.`);
+      setMileage((current) => ({ ...current, mapResult: result }));
+      setNotice(`Distância calculada pelo Geoapify: ${formatBrlInput(result.distanceKm)} km.`);
     });
   }
   async function saveMileageExpense() {
@@ -343,7 +353,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
     await run(async () => {
       const distance = mileageDistance;
       if (!mileage.date || !mileagePointsReady) throw new Error("Informe a data, a origem, o destino e todas as paradas adicionadas.");
-      if (mileage.source === "google_routes" && !mileage.googleResult) throw new Error("Calcule a distância pelo Google Maps antes de salvar.");
+      if (mileage.source === "geoapify" && !mileage.mapResult) throw new Error("Calcule a distância pelo mapa antes de salvar.");
       if (!distance || distance <= 0) throw new Error("Informe uma distância positiva.");
       const labels = mileage.points.map((point) => point.label.trim());
       let receiptId: string | null = null;
@@ -361,7 +371,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
         const { error } = await supabase.rpc("add_mileage_itinerary_expense", {
           p_report_id: activeReport.id, p_date: mileage.date, p_origin: labels[0], p_destination: labels.at(-1),
           p_intermediate_stops: labels.slice(1, -1),
-          p_distance_km: distance, p_source: mileage.source, p_provider_distance_meters: mileage.googleResult?.distanceMeters ?? null,
+          p_distance_km: distance, p_source: mileage.source, p_provider_distance_meters: mileage.source === "geoapify" ? mileage.mapResult?.distanceMeters : null,
           p_receipt_id: receiptId,
         });
         if (error) throw new Error(error.message);
@@ -462,50 +472,52 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
               {!mileageRate ? <p className="warningBox">Nenhuma política ativa com valor por km está disponível para sua conta.</p> : <form onSubmit={(event) => { event.preventDefault(); void saveMileageExpense(); }}>
                 <div className="mileageMode" role="group" aria-label="Forma de cálculo do percurso">
                   <button type="button" disabled={busy} aria-pressed={mileage.source === "manual"} onClick={() => { setNotice(""); setMileage((current) => ({ ...current, source: "manual" })); }}>Informar manualmente</button>
-                  <button type="button" disabled={busy} aria-pressed={mileage.source === "google_routes"} onClick={() => { setNotice(""); setMileage((current) => ({ ...current, source: "google_routes" })); }}>Selecionar no Google Maps</button>
+                  <button type="button" disabled={busy} aria-pressed={mileage.source === "geoapify"} onClick={openMileageMap}>Selecionar no mapa</button>
                 </div>
-                {mileage.source === "google_routes" && <GoogleRoutePicker points={mileage.points} encodedPolyline={mileage.googleResult?.encodedPolyline} onPick={pickMileagePoint} />}
+                {mileageMapActive && <GeoapifyRoutePicker points={mileage.points} segments={mileage.mapResult?.segments} onPick={pickMileagePoint} />}
+                {mileage.source === "geoapify" && !mileageMapActive && <p className="mileageHint" role="status">{busy
+                  ? "Verificando disponibilidade do mapa…" : "O mapa não está configurado ou está indisponível. Use o percurso manual."}</p>}
                 <div className="settingsGrid">
                   <label>Data<input required type="date" disabled={busy} value={mileage.date} onChange={(event) => setMileage({ ...mileage, date: event.target.value })} /></label>
                   <label>Valor por km<input readOnly value={money(mileageRate)} /></label>
                 </div>
                 <fieldset className="mileageItinerary" disabled={busy}>
                   <legend>Trajeto</legend>
-                  <p className="mileageHint">{mileage.source === "google_routes" && hasGoogleMapsKey
-                    ? "Digite para ver sugestões ou clique no mapa para preencher o próximo ponto vazio."
+                  <p className="mileageHint">{mileageMapActive
+                    ? "Selecione uma sugestão para cada endereço ou clique no mapa para preencher o próximo ponto vazio."
                     : "Inclua as paradas na ordem em que serão visitadas."}</p>
                   {mileage.points.map((point, index) => {
                     const isStop = index > 0 && index < mileage.points.length - 1;
                     const label = index === 0 ? "Origem" : isStop ? `Parada ${index}` : "Destino final";
                     return <div className="mileagePoint" key={point.id}>
                       <span className="mileagePointBadge" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
-                      {mileage.source === "google_routes" && hasGoogleMapsKey
-                        ? <GoogleAddressField point={point} label={label} disabled={busy} onChange={setMileagePoint} onLocate={locateMileagePoint} />
+                      {mileageMapActive
+                        ? <GeoapifyAddressField point={point} label={label} disabled={busy} onChange={setMileagePoint} />
                         : <label>{label}<input required maxLength={300} value={point.label}
                           onChange={(event) => setMileagePoint({ id: point.id, label: event.target.value })}
                           placeholder={index === 0 ? "Endereço ou local de saída" : "Endereço ou nome do local"} /></label>}
                       {isStop && <button type="button" className="expenseButton" aria-label={`Remover parada ${index}`} onClick={() => {
-                        setNotice(""); setMileage((current) => ({ ...current, googleResult: null, points: current.points.filter((item) => item.id !== point.id) }));
+                        setNotice(""); setMileage((current) => ({ ...current, mapResult: null, points: current.points.filter((item) => item.id !== point.id) }));
                       }}>Remover</button>}
                     </div>;
                   })}
                   <div className="mileageItineraryActions">
                     <button type="button" className="expenseButton" disabled={mileage.points.length - 2 >= MAX_MILEAGE_STOPS} onClick={() => {
-                      setNotice(""); setMileage((current) => ({ ...current, googleResult: null, nextPointId: current.nextPointId + 1,
+                      setNotice(""); setMileage((current) => ({ ...current, mapResult: null, nextPointId: current.nextPointId + 1,
                         points: [...current.points.slice(0, -1), { id: current.nextPointId, label: "" }, current.points[current.points.length - 1]] }));
                     }}>+ Adicionar parada</button>
-                    {mileage.source === "google_routes" && hasGoogleMapsKey && <button type="button" className="expenseButton dark" onClick={calculateGoogleRoute} disabled={!mileagePointsReady}>Calcular distância no Google Maps</button>}
+                    {mileageMapActive && <button type="button" className="expenseButton dark" onClick={calculateMileageRoute} disabled={!mileageMapPointsReady}>Calcular distância</button>}
                   </div>
                 </fieldset>
                 <div className="settingsGrid">
-                  <label>Distância total (km)<BrlInput required={mileage.source === "manual"} disabled={busy} readOnly={mileage.source === "google_routes"}
-                    value={mileage.source === "manual" ? mileage.distance : formatBrlInput(mileage.googleResult?.distanceKm)}
+                  <label>Distância total (km)<BrlInput required={mileage.source === "manual"} disabled={busy} readOnly={mileage.source === "geoapify"}
+                    value={mileage.source === "manual" ? mileage.distance : formatBrlInput(mileage.mapResult?.distanceKm)}
                     onValueChange={(distance) => setMileage((current) => ({ ...current, distance }))} placeholder="0,00" /></label>
                   <label>Reembolso calculado<input readOnly value={money((mileageDistance || 0) * mileageRate)} /></label>
-                  <label className="wideField">Comprovante ({(specificMileagePolicy?.requires_manual_receipt ?? defaultMileagePolicy?.requires_manual_receipt) && mileage.source === "manual" ? "obrigatório" : "opcional"})<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => { setMileageFile(event.target.files?.[0] || null); event.target.value = ""; }} />{mileageFile?.name}</label>
+                  <label className="wideField">Comprovante ({mileageReceiptRequired ? "obrigatório" : "opcional"})<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => { setMileageFile(event.target.files?.[0] || null); event.target.value = ""; }} />{mileageFile?.name}</label>
                 </div>
                 {notice && <p className="notice" role="status">{notice}</p>}
-                <div className="actions"><button type="button" onClick={() => { setNotice(""); setMileageModalOpen(false); }} disabled={busy}>Cancelar</button><button type="submit" className="dark" disabled={busy || (mileage.source === "google_routes" && !mileage.googleResult)}>Adicionar percurso</button></div>
+                <div className="actions"><button type="button" onClick={() => { setNotice(""); setMileageModalOpen(false); }} disabled={busy}>Cancelar</button><button type="submit" className="dark" disabled={busy || (mileage.source === "geoapify" && !mileage.mapResult)}>Adicionar percurso</button></div>
               </form>}
             </section>
           </div>}
