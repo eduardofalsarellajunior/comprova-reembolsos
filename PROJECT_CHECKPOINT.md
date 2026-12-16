@@ -1,5 +1,12 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — Geoapify configurado; falta testar percurso real
+
+- **Atualizado:** 2026-12-16 12:44 -03:00 pela conclusão do redeploy, verificada depois. Local/Windows. `main=e6c8b72` e base de continuidade `49ee8e2`, confirmadas no GitHub.
+- **Concluído:** usuário cadastrou `GEOAPIFY_API_KEY`. Metadados da Vercel confirmaram tipo Secret e escopo exclusivo Production, sem ler o valor. A Vercel já tinha concluído o redeploy `dpl_GNwDEFpf2tuRaKq644n6bW8dVqBL`, da mesma revisão em main; o novo deploy começou após a chave ser salva. O alias `comprova-reembolsos.vercel.app` já apontava à nova versão; não houve redeploy duplicado.
+- **Verificado:** Login e Relatórios retornam 200; busca/cálculo e imagens do mapa sem sessão retornam 401. Não houve registros agrupados de warning/error/fatal na janela de 15 minutos consultada. Nenhuma alteração de código, banco, despesas ou aprovações; não feita chamada autenticada ao Geoapify.
+- **Próxima ação exata:** o usuário abre um relatório aberto e seleciona Adicionar Despesa → Lançar Percurso → Selecionar no mapa. Usar origem, uma parada e destino em locais públicos; calcular; conferir linha no mapa, quilometragem e valor antes de salvar. Não enviar relatório para aprovação. Se falhar, registrar apenas mensagem, horário, forma de entrada e sintomas, sem chave ou comprovantes.
+
 ## Checkpoint atual — Geoapify publicado; chave pendente
 
 - **Atualizado:** 2026-12-16 12:42 -03:00. Local/Windows, clone separado, release `e6c8b72`, produção anterior `9212741`. Usuário autorizou publicação direta do piloto; execução sem alterar links, credenciais ou serviços de outros projetos.

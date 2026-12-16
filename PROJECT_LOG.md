@@ -476,3 +476,9 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 - **Isolamento:** contagens antes/depois iguais: 1 percurso, 1 relatório, 11 despesas, 10 recibos, 15 usuários Auth, 14 buckets, 36.177 objetos Storage e as mesmas 139 relações/dependências de catálogo contadas em `public`. Sem gravações de negócio, Auth ou Storage.
 - **Vercel:** `main=e6c8b72c5b4898376126771e6333c14e13df5160`, deployment `dpl_8BXxFCqtwVwwjAHgd36DFJYWehSg`, READY/Production, cerca de 33 s de build, alias confirmado. Smoke público 8/8: redirecionamento, três páginas e quatro recursos de API protegidos pela autenticação. Sem logs agrupados em warning/error/fatal na janela de 15 min consultada; sem drains.
 - **Pendência:** chave Geoapify não detectada em Production; cadastrar como Secret e refazer o deploy, depois homologar com roteiro de pontos públicos e sem enviar para aprovação. Nenhuma consulta ao provedor real, despesa criada ou aprovação enviada.
+
+## 2026-12-16 12:44 -03:00 — Redeploy após configurar Geoapify
+
+- **Escopo:** usuário cadastrou `GEOAPIFY_API_KEY` e autorizou redeploy em produção. Conferida apenas a presença do Secret e seu escopo Production, sem ler o valor. `main=e6c8b72` e continuidade `49ee8e2` confirmadas.
+- **Vercel:** redeploy `dpl_GNwDEFpf2tuRaKq644n6bW8dVqBL` já concluído e servindo o alias público no momento da inspeção. Mesmo código; criado cerca de 23 s após o cadastro e build de cerca de 44 s. Nenhum redeploy duplicado ou ajuste de configuration executado.
+- **Verificação:** smoke público 4/4: Login e Relatórios 200; endpoints GET e POST do mapa retornam 401 sem sessão. Sem warnings, erros ou falhas fatais agrupados na janela consultada de 15 min; sem drains. Nenhum acesso autenticado ao Geoapify nem gravações em banco; próxima ação é calcular origem, parada e destino com a própria conta, sem salvar até conferir.
