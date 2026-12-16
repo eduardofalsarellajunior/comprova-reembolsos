@@ -1,5 +1,14 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — Geoapify publicado; chave pendente
+
+- **Atualizado:** 2026-12-16 12:42 -03:00. Local/Windows, clone separado, release `e6c8b72`, produção anterior `9212741`. Usuário autorizou publicação direta do piloto; execução sem alterar links, credenciais ou serviços de outros projetos.
+- **Banco:** aplicada apenas `20261215212755_comprova_geoapify_pilot.sql` em Comercial INEPAD (`xammlyxakxrysjrzdbeq`), versão remota `20261216153956`. RLS ligada; tabela de cota sem acesso direto de clientes. Status sem consumo disponível ao membro ativo e rejeitado para não membro; contagens de negócio, Auth, Storage e relações em `public` inalteradas. Único alerta informativo referente ao piloto é RLS sem política direta, intencional pela RPC exclusiva.
+- **Produção:** `main=e6c8b72c5b4898376126771e6333c14e13df5160` confirmado em fast-forward. Vercel `dpl_8BXxFCqtwVwwjAHgd36DFJYWehSg` READY/production; alias `comprova-reembolsos.vercel.app` confirmado; build de aproximadamente 33 s.
+- **Testes:** 8/8 HTTP no domínio público: raiz redireciona, três páginas servidas e quatro acessos de API sem login negados. Logs da versão sem grupos de warning/error/fatal na janela de 15 min consultada; zero drains consultados. Nenhuma despesa, arquivo ou aprovação de teste foi gravada.
+- **Pendência e próxima ação exata:** cadastrar `GEOAPIFY_API_KEY` como Secret em Production na Vercel, refazer o deploy desse release e testar Relatórios → Adicionar Despesa → Lançar Percurso → Selecionar no mapa com origem, parada e destino públicos. Confirmar distância e custo antes de salvar; não enviar para aprovação. A chave ainda não estava configurada na inspeção e o provedor real não foi testado; percurso manual permanece disponível.
+- **Recuperação e continuidade:** em caso de indisponibilidade, voltar à versão `dpl_6JapSUq6WCdEUWkDK8zdgToqiZq7` com autorização, sem excluir a migração de suporte nem os dados. Checkpoint pós-publicação somente em `codex/continuity`.
+
 ## Checkpoint atual — Piloto Geoapify validado localmente
 
 - **Atualizado:** 2026-12-15 18:41 -03:00 (America/Sao_Paulo). Local/Windows, Codex, clone separado `inepad-continuity-a803a09003ad4ee98916fde008acaae9`, base remota `codex/continuity=40ba6be`; `main=9212741` confirmada.

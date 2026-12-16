@@ -1,8 +1,8 @@
 # INEPAD Reembolso — estado do projeto
 
-**Referência:** em 15/12/2026 foram publicados o ajuste dos formulários de despesas, valores em padrão brasileiro e percursos com paradas. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
+**Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
-**Piloto Geoapify — ainda fora da produção:** nova opção de mapa Leaflet no formulário de percurso, com sugestões de endereços no Brasil, pontos selecionáveis no mapa e cálculo com até dez paradas intermediárias. `GEOAPIFY_API_KEY` só no servidor. Cota de 1.500 créditos estimados por dia para o app; o lançamento manual permanece disponível. A migration `20261215212755_comprova_geoapify_pilot.sql` foi versionada para teste; não foi executada remotamente. O Google Routes anterior permanece compatível. Falta homologação com chave real em ambiente isolado.
+**Piloto Geoapify em produção, aguardando ativação:** mapa Leaflet com sugestões de endereços no Brasil, pontos selecionáveis no mapa e cálculo com até dez paradas intermediárias. A migration `20261215212755_comprova_geoapify_pilot.sql` foi aplicada no schema `comprova` como `20261216153956`. Cota de 1.500 créditos estimados/dia no app. Falta cadastrar `GEOAPIFY_API_KEY` na Vercel, redeploy e teste autenticado com o provedor real. O lançamento manual continua disponível; o endpoint antigo de Google Routes permanece compatível.
 
 **Publicado em 15/12/2026:** botões e modais responsivos, entrada BRL com milhar e centavos, até 10 paradas ordenadas no percurso manual ou pelo Google Maps, mapa ao abrir o modo e sugestões de endereços/locais. A migration `20261215204754_comprova_mileage_itinerary.sql`, registrada remotamente como `20261215211124`, adiciona os pontos intermediários sem substituir a RPC anterior. Percurso manual disponível; mapa e sugestões reais aguardam as chaves Google e a homologação.
 
@@ -16,9 +16,9 @@
 
 - **Produto:** INEPAD Reembolso (antigo COMPROVA); relatórios, leitura de comprovantes e fluxo de aprovação por empresa. A nova marca está no ar; repositório, domínio de produção e nomes dos recursos existentes não mudaram.
 - **Repositório:** [eduardofalsarellajunior/comprova-reembolsos](https://github.com/eduardofalsarellajunior/comprova-reembolsos).
-- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `92127418a5c4242a19ea64cd71bb2e8aadb08409`, deploy Vercel `dpl_6JapSUq6WCdEUWkDK8zdgToqiZq7` READY/production.
+- **Produção atual:** [comprova-reembolsos.vercel.app](https://comprova-reembolsos.vercel.app/) serve a revisão `e6c8b72c5b4898376126771e6333c14e13df5160`, deploy Vercel `dpl_8BXxFCqtwVwwjAHgd36DFJYWehSg` READY/production.
 - **Correção publicada:** Relatórios não exibem início/fim do período e mostram todos os projetos ativos da própria empresa, sem exigir `project_members`. Colunas e datas históricas foram preservadas. A migration correspondente está no histórico remoto como `20261122213236`.
-- **GitHub funcional:** `main = codex/continuity = 92127418a5c4242a19ea64cd71bb2e8aadb08409` antes do checkpoint documental pós-publicação.
+- **GitHub funcional:** `main=e6c8b72`. O registro pós-publicação segue exclusivamente pela branch `codex/continuity`.
 - **Checkout local atual:** Local/Windows, clone separado limpo no Temp em `inepad-continuity-aeecc6120fcb463fbdb9d13bed96d749`, branch `codex/continuity`. O checkout OneDrive antigo em `codex/comprova-v1-preview` / `477aecf` foi preservado; não copiar seus arquivos sobre as correções mais recentes.
 - **Transferência entre contas:** usar a ponta remota de `codex/continuity` e o checkpoint mais recente. A antiga [branch codex/comprova-handoff](https://github.com/eduardofalsarellajunior/comprova-reembolsos/tree/codex/comprova-handoff), SHA `2ae7d6a`, contém somente documentação histórica; a produção continua separada em `main`.
 
