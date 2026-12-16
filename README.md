@@ -14,7 +14,9 @@ Copie `.env.example` para `.env.local` e configure:
 - `SUPABASE_SERVICE_ROLE_KEY`: somente para rotas de servidor/worker; nunca vai para o navegador.
 - `INTEGRATION_ENCRYPTION_KEY`: segredo de 32 bytes/base64 para proteger tokens da Conta Azul.
 - `CONTA_AZUL_CLIENT_ID`, `CONTA_AZUL_CLIENT_SECRET` e `CONTA_AZUL_REDIRECT_URI`: credenciais OAuth da aplicação Conta Azul.
-- `CONTA_AZUL_SYNC_CRON_SECRET`: segredo usado pelo worker de fila.
+- `CONTA_AZUL_SYNC_CRON_SECRET`: configuração legada; a exportação e a baixa ficam desativadas no piloto de leitura.
+
+Para configurar uma aplicação OAuth **separada** do Painel de Resultados e testar sem criar títulos, veja o [guia do piloto Conta Azul](docs/CONTA-AZUL-PILOTO.md).
 
 No Supabase destino, o schema `comprova` precisa ser incluído em **API > Exposed schemas**. O bucket `comprova-documents` deve permanecer privado, e as tabelas do schema `comprova` devem manter RLS habilitado.
 

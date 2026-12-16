@@ -1,21 +1,19 @@
-import { NextResponse } from "next/server";
-import { createServerSupabase, getBearerToken } from "@/lib/server-auth";
+import { contaAzulConfigured } from "@/lib/conta-azul";
+import { CONTA_CONNECTIONS, context, expectedCnpj, fail, json } from "@/lib/conta-azul-server";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const token = getBearerToken(request);
-  const supabase = createServerSupabase(token);
-  if (!token || !supabase) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
-  const { data: auth, error: authError } = await supabase.auth.getUser(token);
-  if (authError || !auth.user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
-  const { data: connection, error } = await supabase.from("integration_connections")
-    .select("id,provider,company_name,external_company_id,status,token_expires_at,last_sync_at,last_error,created_at,updated_at")
-    .eq("owner_id", auth.user.id).eq("provider", "conta_azul").order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (error) return NextResponse.json({ error: "Não foi possível carregar o estado da Conta Azul." }, { status: 500 });
-  if (!connection) return NextResponse.json({ connection: null, mappings: [] });
-  const { data: mappings } = await supabase.from("accounting_mappings")
-    .select("id,mapping_kind,local_key,local_label,external_id,external_label,active")
-    .eq("connection_id", connection.id).order("mapping_kind", { ascending: true }).order("local_key", { ascending: true });
-  return NextResponse.json({ connection, mappings: mappings || [] });
+  const ctx = await context(request, new URL(request.url).searchParams.get("companyId"));
+  if (ctx.error) return ctx.error;
+  try {
+    const configured = contaAzulConfigured();
+    const hasCnpj = Boolean(await expectedCnpj(ctx.admin, ctx.companyId));
+    if (!configured) return json({ configured, hasCnpj, connection: null, catalog: null, catalogAt: null });
+    const { data, error } = await ctx.admin.from(CONTA_CONNECTIONS)
+      .select("status,external_company_name,catalog,catalog_at").eq("company_id", ctx.companyId).maybeSingle();
+    if (error) return fail("O banco ainda não está pronto para a Conta Azul.", 503);
+    return json({ configured, hasCnpj, connection: data?.status ? { status: data.status, name: data.external_company_name } : null,
+      catalog: data?.status === "connected" ? data.catalog : null, catalogAt: data?.catalog_at ?? null });
+  } catch { return fail("Não foi possível consultar a integração.", 503); }
 }

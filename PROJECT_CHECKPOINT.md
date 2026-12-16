@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — piloto Conta Azul somente leitura preparado
+
+- **Atualizado:** 2026-12-16 13:10 -03:00. Local/Windows, clone descartável, base `codex/continuity=d8a040d`, `main=e6c8b72`. Produção preservada.
+- **Concluído nesta etapa:** revisado OpenAPI oficial. Conexão própria por empresa, OAuth com state e cookie, CNPJ conferido, acesso por administrador, credenciais criptografadas, renovação serializada e catálogo cacheado. Exportação antiga suspensa neste snapshot, sem alterações no ERP. Migration local `20261216160058_comprova_conta_azul_read_only_pilot.sql`, página de Integrações, testes e [guia operacional](docs/CONTA-AZUL-PILOTO.md). A prévia contábil fecha valores em centavos e agrupa pela data da despesa; não faz chamadas.
+- **Problema:** Windows estava sem espaço. Removido somente cache Webpack de um build temporário anterior, recriável. Nenhuma pasta de usuário ou fonte removida.
+- **Validação:** TypeScript, lint, verificação de diff e 10 testes locais passaram, incluindo PostgreSQL descartável, OAuth simulado, isolamento de acesso, tratamento de limites, filtros, cálculo de centavos e regressão de relatórios/permissões. Sem build completo nesta etapa devido ao pouco espaço em disco e sem homologação autenticada na Conta Azul real. Não registrar resultados como homologação.
+- **Próxima ação exata:** registrar um app Conta Azul próprio, confirmar a conta e o domínio HTTPS de teste, aplicar a migration apenas no banco autorizado, configurar secrets daquele ambiente, publicar o piloto para validar o vínculo e a leitura com um admin. Antes de habilitar escrita, combinar categorias/projetos/conta/vencimento e quem fará a baixa; verificar reconciliação e primeiro título em conta de teste.
+
 ## Checkpoint atual — Geoapify configurado; falta testar percurso real
 
 - **Atualizado:** 2026-12-16 12:44 -03:00 pela conclusão do redeploy, verificada depois. Local/Windows. `main=e6c8b72` e base de continuidade `49ee8e2`, confirmadas no GitHub.

@@ -177,7 +177,7 @@ export default function SettingsWorkspace() {
           {section === "tipos-despesa" && <ExpenseCatalogSettings key={companyId} companyId={companyId} kind="expense_categories" />}
           {(section === "despesas" || section === "politica-da-empresa") && <ExpensePolicySettings key={companyId + section} companyId={companyId} admin={admin && section === "despesas"} />}
           {section === "quilometragem" && <MileagePolicySettings key={companyId} companyId={companyId} admin={admin} />}
-          {section === "integracoes" && <IntegrationSettings key={companyId} />}
+          {section === "integracoes" && <IntegrationSettings key={companyId} companyId={companyId} />}
         </>}
     </section>
   </main>;

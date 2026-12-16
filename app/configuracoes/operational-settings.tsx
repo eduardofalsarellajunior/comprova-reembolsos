@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, money, supabase, type Member } from "@/lib/workspace-browser";
+import ContaAzulSettings from "./conta-azul-settings";
 
 type Department = { id: string; name: string; position?: number };
 type Job = Department & { department_id: string };
@@ -102,7 +103,7 @@ export function CompanyFinance({ companyId }: { companyId: string }) {
   </section>;
 }
 
-export function IntegrationSettings() {
+export function IntegrationSettings({ companyId }: { companyId: string }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function checkVExpenses() {
@@ -118,7 +119,7 @@ export function IntegrationSettings() {
         {notice && <p role="status">{notice}</p>}
       </article>
       <article className="settingsRecord"><strong>Microsoft 365</strong><p>O vínculo é individual e fica em <Link href="/configuracoes?secao=seguranca">Minha conta → Segurança</Link>.</p></article>
-      <article className="settingsRecord"><strong>Conta Azul</strong><p>A integração contábil não foi ativada nesta versão.</p></article>
+      <ContaAzulSettings companyId={companyId} />
     </div>
   </section>;
 }
