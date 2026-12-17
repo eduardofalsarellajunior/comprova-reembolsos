@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — Conta Azul: uma conta por aprovação final
+
+- **Atualizado:** 2026-12-16 21:54 -03:00. Local/Windows, clone separado, base `codex/continuity=af78094` e `main=e6c8b72` verificadas. Usuário confirmou explicitamente uma única conta por relatório e competência na data da aprovação, substituindo o agrupamento por dia da despesa.
+- **Regra e código:** aprovação final e elegível gravam uma linha na fila interna no mesmo commit do banco. Vencimento = dia da aprovação em Brasília + 7 dias corridos, independentemente de quando a fila for processada. Prévia usa colaborador, categoria e projeto mapeados, referência estável, saldo em aberto e link autenticado; não cria baixa. Migração local `20261217005054_comprova_conta_azul_approval_outbox.sql` não inclui históricos, habilitação, cron ou integração externa.
+- **Validação:** 17 testes locais passaram, incluindo PostgreSQL descartável com aprovadores de teste, aprovação em duas etapas, rejeição, relatório não reembolsável, tentativa repetida, cota e virada de ano. Compilação Next/TypeScript 25/25, lint e smoke HTTP local passaram usando configuração fictícia.
+- **Próxima ação exata:** configurar a aplicação própria e homologar a conexão e os mapeamentos em conta de teste, confirmar conta pagadora, fornecedor por colaborador e centro de custo dos projetos. Implementar consumo da fila, proteção de reconciliação e confirmação de registro do ID remoto antes de autorizar envio real. Não habilitar baixa.
+
+
 ## Checkpoint atual — piloto Conta Azul somente leitura preparado
 
 - **Atualizado:** 2026-12-16 13:10 -03:00. Local/Windows, clone descartável, base `codex/continuity=d8a040d`, `main=e6c8b72`. Produção preservada.

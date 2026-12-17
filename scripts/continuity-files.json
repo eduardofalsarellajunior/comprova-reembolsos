@@ -92,6 +92,7 @@
     "supabase/migrations/20261215204754_comprova_mileage_itinerary.sql",
     "supabase/migrations/20261215212755_comprova_geoapify_pilot.sql",
     "supabase/migrations/20261216160058_comprova_conta_azul_read_only_pilot.sql",
+    "supabase/migrations/20261217005054_comprova_conta_azul_approval_outbox.sql",
     "tests/conta-azul-pilot.test.mjs",
     "tests/conta-azul-pilot.postgres.mjs",
     "tests/company-workflow.postgres.mjs",

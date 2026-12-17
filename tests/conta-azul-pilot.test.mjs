@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildContaAzulAuthorizationUrl, catalogPage, contaAzulConfigured, contaAzulRead,
   exchangeContaAzulCode, inDashboardSyncWindow, refreshContaAzulToken, retryAfterSeconds, validateContaAzulCompany } from "../lib/conta-azul.ts";
-import { allocateContaAzulCents, prepareContaAzulPayableDrafts } from "../lib/conta-azul-payable-draft.ts";
+import { allocateContaAzulCents, contaAzulApprovalDates, prepareContaAzulPayableDraft } from "../lib/conta-azul-payable-draft.ts";
 
 test("OAuth uses exact callback and scopes, rotates to the returned token, and never forwards provider secrets in errors", async (t) => {
   const uri = "https://qa.example.invalid/api/integrations/conta-azul/callback";
@@ -81,31 +81,42 @@ test("production queue cannot write titles during the read-only pilot", async ()
   assert.doesNotMatch(queue, /fetch\(|contas-a-pagar|\/v1\/financeiro\/baixas|createAdminSupabase/);
 });
 
-test("payable drafts use the reimbursed employee, separate expense dates, and reconcile cents", () => {
+test("approval dates use Brasília, add seven calendar days, and roll over the year", () => {
+  assert.deepEqual(contaAzulApprovalDates("2026-12-05T01:10:00Z"), { competence: "2026-12-04", dueDate: "2026-12-11" });
+  assert.deepEqual(contaAzulApprovalDates("2026-12-29T23:55:00.123456-03:00"), { competence: "2026-12-29", dueDate: "2027-01-05" });
+  assert.throws(() => contaAzulApprovalDates("2026-12-29T23:55:00"), /fuso/);
+  assert.throws(() => contaAzulApprovalDates("2026-02-30T23:55:00Z"), /válidos/);
+});
+
+test("one open payable per final approval uses the reimbursed employee and reconciles categories and cents", () => {
   const uuid = (index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
   const projects = [{ costCenterId: uuid(1), basisPoints: 3334 }, { costCenterId: uuid(2), basisPoints: 3333 }, { costCenterId: uuid(3), basisPoints: 3333 }];
   assert.deepEqual(allocateContaAzulCents(5, projects).map((e) => e.valor), [0.02, 0.02, 0.01]);
   assert.deepEqual(allocateContaAzulCents(1, projects).map((e) => e.valor), [0.01]);
   assert.throws(() => allocateContaAzulCents(1, [{ ...projects[0], basisPoints: 9999 }]), /100%/);
-  const sample = { reportId: uuid(4), reportCode: "QA-4", appOrigin: "https://example.invalid", reimbursedSupplierId: uuid(5),
-    financialAccountId: uuid(6), dueDate: "2026-12-20", paymentMethod: "PIX_PAGAMENTO_INSTANTANEO", approved: true, projects,
+  const sample = { reportId: uuid(4), reportCode: "QA-4", reportName: "Relatório Projeto QA", departmentName: "Operações QA",
+    appOrigin: "https://example.invalid", reimbursedSupplierId: uuid(5),
+    financialAccountId: uuid(6), approvedAt: "2026-12-16T18:30:00Z", paymentMethod: "PIX_PAGAMENTO_INSTANTANEO", approved: true, projects,
     expenses: [
-      { id: uuid(7), date: "2026-12-08", categoryId: uuid(11), cents: 4001, reimbursable: true },
+      { id: uuid(7), date: "2026-12-08", categoryId: uuid(11), cents: 4001, reimbursable: true, expenseType: "Percurso" },
       { id: uuid(8), date: "2026-12-08", categoryId: uuid(12), cents: 3999, reimbursable: true },
       { id: uuid(9), date: "2026-12-10", categoryId: uuid(11), cents: 620, reimbursable: true },
       { id: uuid(10), date: "2026-12-10", categoryId: uuid(11), cents: 9900, reimbursable: false },
     ] };
-  const drafts = prepareContaAzulPayableDrafts(sample);
-  assert.equal(drafts.length, 2);
-  assert.deepEqual(drafts.map((draft) => [draft.data_competencia, draft.valor]), [["2026-12-08", 80], ["2026-12-10", 6.2]]);
-  const first = drafts[0];
+  const first = prepareContaAzulPayableDraft(sample);
+  assert.equal(first.data_competencia, "2026-12-16");
+  assert.equal(first.valor, 86.2);
   assert.equal(first.id_fornecedor, sample.reimbursedSupplierId);
   assert.equal(first.rateio.length, 2);
   assert.ok(first.rateio.every((item) => item.rateio_centro_custo.reduce((sum, p) => sum + Math.round(p.valor * 100), 0) === Math.round(item.valor * 100)));
-  assert.equal(first.condicao_pagamento.parcelas[0].data_vencimento, "2026-12-20");
-  assert.equal(first.condicao_pagamento.parcelas[0].detalhe_valor.valor_bruto, 80);
-  assert.equal(first.referencia_externa, prepareContaAzulPayableDrafts({ ...sample, expenses: [...sample.expenses].reverse() })[0].referencia_externa);
+  assert.equal(first.condicao_pagamento.parcelas.length, 1);
+  assert.equal(first.condicao_pagamento.parcelas[0].data_vencimento, "2026-12-23");
+  assert.equal(first.condicao_pagamento.parcelas[0].detalhe_valor.valor_bruto, 86.2);
+  assert.equal(first.condicao_pagamento.parcelas[0].data_pagamento, undefined);
+  assert.equal(first.referencia_externa, `INEPAD-${sample.reportId}`);
+  assert.equal(first.referencia_externa, prepareContaAzulPayableDraft({ ...sample, expenses: [...sample.expenses].reverse() }).referencia_externa);
+  assert.match(first.descricao, /QA-4 \/ Relatório Projeto QA \/ Percurso \/ Operações QA \/ Reembolsável \/ INEPAD Reembolso/);
   assert.match(first.observacao, /example\.invalid\/relatorios\//);
-  assert.throws(() => prepareContaAzulPayableDrafts({ ...sample, approved: false }), /aprovado/);
-  assert.throws(() => prepareContaAzulPayableDrafts({ ...sample, expenses: [sample.expenses[0], sample.expenses[0]] }), /duplicidade/);
+  assert.throws(() => prepareContaAzulPayableDraft({ ...sample, approved: false }), /aprovado/);
+  assert.throws(() => prepareContaAzulPayableDraft({ ...sample, expenses: [sample.expenses[0], sample.expenses[0]] }), /duplicidade/);
 });

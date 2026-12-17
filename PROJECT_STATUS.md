@@ -2,7 +2,7 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
-**Conta Azul — piloto em desenvolvimento, não implantado:** autenticação própria, conexão segregada por empresa, conferência do CNPJ, renovação protegida e catálogo em leitura. A prévia de títulos considera competências e rateio em centavos; nenhum título ou baixa é enviado. Falta configurar a aplicação e homologar com uma conta da Conta Azul, validar os vínculos e concluir a reconciliação. Veja o [guia](docs/CONTA-AZUL-PILOTO.md).
+**Conta Azul — piloto em desenvolvimento, não implantado:** autenticação própria, CNPJ validado, renovação protegida e catálogo em leitura. Fila interna após aprovação final e prévia de uma conta em aberto por relatório: competência na aprovação, vencimento sete dias corridos depois, horário de Brasília. Nenhum título ou baixa é enviado. Falta homologar o ERP, confirmar os vínculos e implementar consumo seguro da fila e reconciliação. Veja o [guia](docs/CONTA-AZUL-PILOTO.md).
 
 **Piloto Geoapify configurado em produção — falta teste autenticado:** mapa Leaflet com sugestões de endereços no Brasil, pontos selecionáveis no mapa e cálculo com até dez paradas intermediárias. A migration `20261215212755_comprova_geoapify_pilot.sql` foi aplicada no schema `comprova` como `20261216153956`. Cota de 1.500 créditos estimados/dia no app. `GEOAPIFY_API_KEY` cadastrada como Secret só em Production, seguida de redeploy confirmado. O lançamento manual continua disponível; o endpoint antigo de Google Routes permanece compatível.
 

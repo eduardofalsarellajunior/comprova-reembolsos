@@ -64,8 +64,16 @@ test("INEPAD Reembolso abre em Relatórios e mantém as operações autenticadas
     ["POST", `/api/reports/${id}/submit`], ["POST", `/api/approvals/${id}/decision`],
     ["POST", `/api/reports/${id}/paid`],
     ["POST", "/api/team-import"], ["POST", "/api/internal/approval-emails"],
+    ["GET", "/api/integrations/conta-azul/status"], ["POST", "/api/integrations/conta-azul/start"],
+    ["POST", "/api/integrations/conta-azul/catalog"], ["POST", "/api/integrations/conta-azul/queue"],
   ]) {
     const api = await fetch(base + path, { method });
     assert.equal(api.status, 401, `${method} ${path}`);
   }
+  const contaAzul = await fetch(base + "/api/integrations/conta-azul/callback?code=offline-test", { redirect: "manual" });
+  assert.ok([307, 308].includes(contaAzul.status));
+  const result = new URL(contaAzul.headers.get("location"), base);
+  assert.equal(result.pathname, "/configuracoes");
+  assert.equal(result.searchParams.get("secao"), "integracoes");
+  assert.equal(result.searchParams.has("code"), false);
 });

@@ -1,11 +1,12 @@
 // Pure planner only. Nothing in this module sends or schedules a financial write.
 export type DraftExpense = {
   id: string; date: string; categoryId: string; cents: number; reimbursable: boolean;
+  expenseType?: string;
 };
 export type DraftProject = { costCenterId: string; basisPoints: number };
 export type PayableDraftInput = {
-  reportId: string; reportCode: string; appOrigin: string;
-  reimbursedSupplierId: string; financialAccountId: string; dueDate: string;
+  reportId: string; reportCode: string; reportName: string; departmentName?: string; appOrigin: string;
+  reimbursedSupplierId: string; financialAccountId: string; approvedAt: string;
   paymentMethod?: "PIX_PAGAMENTO_INSTANTANEO" | "TRANSFERENCIA_BANCARIA" | "DINHEIRO";
   approved: boolean; expenses: DraftExpense[]; projects: DraftProject[];
 };
@@ -20,6 +21,23 @@ const validDate = (value: string) => {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
 };
+
+const approvalClock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const label = (value: string | undefined, limit: number) => (value ?? "").replace(/\s+/g, " ").trim().slice(0, limit);
+
+export function contaAzulApprovalDates(approvedAt: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(approvedAt) ||
+    !validDate(approvedAt.slice(0, 10))) throw new Error("Aprovação final sem data e fuso válidos.");
+  const instant = new Date(approvedAt);
+  if (!Number.isFinite(instant.getTime())) throw new Error("Aprovação final sem data e fuso válidos.");
+  const competence = approvalClock.format(instant);
+  // Date arithmetic is on the Brasilia calendar day, never the UTC clock time or the worker's date.
+  const due = new Date(`${competence}T00:00:00Z`);
+  due.setUTCDate(due.getUTCDate() + 7);
+  return { competence, dueDate: due.toISOString().slice(0, 10) };
+}
 
 export function allocateContaAzulCents(cents: number, projects: DraftProject[]) {
   if (!centsValid(cents) || projects.length < 1 || projects.length > 100 ||
@@ -41,12 +59,13 @@ export function allocateContaAzulCents(cents: number, projects: DraftProject[]) 
   return allocations.filter((item) => item.cents > 0).map((item) => ({ id_centro_custo: item.id, valor: brl(item.cents) }));
 }
 
-export function prepareContaAzulPayableDrafts(input: PayableDraftInput) {
+export function prepareContaAzulPayableDraft(input: PayableDraftInput) {
   if (!input.approved || !id.test(input.reportId) || !id.test(input.reimbursedSupplierId) ||
-    !id.test(input.financialAccountId) || !validDate(input.dueDate) ||
+    !id.test(input.financialAccountId) ||
     (input.paymentMethod !== undefined && !paymentMethods.has(input.paymentMethod))) {
-    throw new Error("Prévia exige relatório aprovado, colaborador, conta financeira e vencimento válidos.");
+    throw new Error("Prévia exige relatório aprovado, colaborador e conta financeira válidos.");
   }
+  const { competence, dueDate } = contaAzulApprovalDates(input.approvedAt);
   const link = new URL(input.appOrigin);
   if (link.protocol !== "https:" || link.pathname !== "/" || link.username || link.password || link.search || link.hash) {
     throw new Error("Informe somente a origem HTTPS oficial do INEPAD Reembolso.");
@@ -54,38 +73,42 @@ export function prepareContaAzulPayableDrafts(input: PayableDraftInput) {
   const reportLink = new URL(`/relatorios/${input.reportId}`, link).href;
   const reportCode = input.reportCode.trim();
   if (!/^[\w-]{1,60}$/.test(reportCode)) throw new Error("Código do relatório inválido.");
-  const byDate = new Map<string, Map<string, number>>();
+  const name = label(input.reportName, 70);
+  if (!name) throw new Error("Informe o nome do relatório.");
+  const categories = new Map<string, number>();
+  const types = new Set<string>();
   const seen = new Set<string>();
   for (const expense of input.expenses) {
     if (!expense.reimbursable) continue;
-    if (!id.test(expense.id) || seen.has(expense.id) || !id.test(expense.categoryId) || !validDate(expense.date) ||
-      !centsValid(expense.cents) || expense.date > input.dueDate) throw new Error("Despesa reembolsável com duplicidade, dados ou datas inválidas.");
-    seen.add(expense.id);
-    const categories = byDate.get(expense.date) ?? new Map<string, number>();
-    categories.set(expense.categoryId, (categories.get(expense.categoryId) ?? 0) + expense.cents);
-    byDate.set(expense.date, categories);
+    if (!id.test(expense.id) || seen.has(expense.id.toLowerCase()) || !id.test(expense.categoryId) || !validDate(expense.date) ||
+      !centsValid(expense.cents)) throw new Error("Despesa reembolsável com duplicidade, dados ou datas inválidas.");
+    seen.add(expense.id.toLowerCase());
+    const type = label(expense.expenseType, 50);
+    if (type) types.add(type);
+    const category = expense.categoryId.toLowerCase();
+    categories.set(category, (categories.get(category) ?? 0) + expense.cents);
   }
-  if (!byDate.size) throw new Error("O relatório não tem despesas reembolsáveis.");
-  return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, categories]) => {
-    const total = [...categories.values()].reduce((sum, amount) => sum + amount, 0);
-    if (!centsValid(total)) throw new Error("Valor do título fora do limite permitido.");
-    return {
-      descricao: `Reembolso ${reportCode} (${date})`,
-      data_competencia: date,
-      valor: brl(total),
-      conta_financeira: input.financialAccountId,
-      id_fornecedor: input.reimbursedSupplierId,
-      observacao: `Relatório e comprovantes (acesso autenticado): ${reportLink}`,
-      referencia_externa: `INEPAD-${input.reportId}-${date}`,
-      rateio: [...categories.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category, cents]) => ({
-        id_categoria: category, valor: brl(cents),
-        rateio_centro_custo: allocateContaAzulCents(cents, input.projects),
-      })),
-      condicao_pagamento: { parcelas: [{
-        descricao: `Reembolso ${reportCode}`, data_vencimento: input.dueDate,
-        conta_financeira: input.financialAccountId, detalhe_valor: { valor_bruto: brl(total) },
-        ...(input.paymentMethod ? { metodo_pagamento: input.paymentMethod } : {}),
-      }] },
-    };
-  });
+  if (!categories.size) throw new Error("O relatório não tem despesas reembolsáveis.");
+  const total = [...categories.values()].reduce((sum, amount) => sum + amount, 0);
+  if (!centsValid(total)) throw new Error("Valor do título fora do limite permitido.");
+  const typeText = label([...types].sort().join(", "), 38) || "Despesas";
+  const department = label(input.departmentName, 30);
+  return {
+    descricao: [reportCode, name, typeText, department, "Reembolsável", "INEPAD Reembolso"].filter(Boolean).join(" / "),
+    data_competencia: competence,
+    valor: brl(total),
+    conta_financeira: input.financialAccountId,
+    id_fornecedor: input.reimbursedSupplierId,
+    observacao: `Relatório e comprovantes (acesso autenticado): ${reportLink}`,
+    referencia_externa: `INEPAD-${input.reportId.toLowerCase()}`,
+    rateio: [...categories.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category, cents]) => ({
+      id_categoria: category, valor: brl(cents), rateio_centro_custo: allocateContaAzulCents(cents, input.projects),
+    })),
+    // Creating this single installment never pays it: no baixa or payment command is included.
+    condicao_pagamento: { parcelas: [{
+      descricao: `Reembolso ${reportCode}`, data_vencimento: dueDate,
+      conta_financeira: input.financialAccountId, detalhe_valor: { valor_bruto: brl(total) },
+      ...(input.paymentMethod ? { metodo_pagamento: input.paymentMethod } : {}),
+    }] },
+  };
 }

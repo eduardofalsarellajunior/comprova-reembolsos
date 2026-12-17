@@ -28,7 +28,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
   const migration = async file => db.exec(await readFile(new URL(`../supabase/migrations/${file}`,import.meta.url),"utf8"));
   try {
     await db.exec(`
-      create role authenticated; create role anon; create role service_role;
+      create role authenticated; create role anon; create role service_role bypassrls;
       create schema auth;
       create table auth.users(id uuid primary key,email text not null,email_confirmed_at timestamptz);
       create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -57,6 +57,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     const legacy = await val("insert into comprova.reports(owner_id,company_id,name,currency,cost_center_id) values($1,$2,'USD history','USD',$3) returning id",employee,company,legacyCenter);
     await db.exec("reset role");
     for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql","20261214150023_loose_expenses_and_mileage.sql","20261215204754_comprova_mileage_itinerary.sql","20261215212755_comprova_geoapify_pilot.sql"]) await migration(file);
+    await migration("20261217005054_comprova_conta_azul_approval_outbox.sql");
     await as(admin);
     const member = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,employee);
     const approver = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,reviewer);
@@ -71,6 +72,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await as(admin);
     await q("select comprova.set_member_approvers($1,$2,$3::uuid[],null)",company,member,[approver,ownerMember]);
     const payment = await val("insert into comprova.payment_methods(company_id,name) values($1,'Pessoal') returning id",company);
+    const corporate = await val("insert into comprova.payment_methods(company_id,name,reimbursable) values($1,'Corporativo QA',false) returning id",company);
     await q("insert into comprova.expense_categories(company_id,name) values($1,'Alimentação')",company);
     await q("insert into comprova.mileage_policies(company_id,name,is_default,rate_per_km,allow_manual_rate,requires_manual_receipt) values($1,'Padrão QA',true,1.5,true,false)",company);
     await as(employee);
@@ -178,10 +180,12 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await assert.rejects(q("select comprova.decide_report($1,'approve','',1,1)",submitted.approval_id),/aprovador ativo/);
     await assert.rejects(q("select comprova.claim_approval_emails(5)"),/permission denied/);
     await assert.rejects(q("select * from comprova.approval_email_outbox"),/permission denied/);
+    await assert.rejects(q("select * from comprova.conta_azul_payable_outbox"),/permission denied/);
     await as(reviewer);
     assert.equal((await val("select comprova.decide_report($1,'approve','',1,1)",submitted.approval_id)).status,"submitted");
     await db.exec("reset role");
     assert.equal(await val("select count(*)::int from comprova.approval_email_outbox"),0);
+    assert.equal(await val("select count(*)::int from comprova.conta_azul_payable_outbox"),0);
     await as(admin);
     assert.equal((await val("select comprova.decide_report($1,'approve','',1,2)",submitted.approval_id)).status,"approved");
     await assert.rejects(q("select comprova.decide_report($1,'approve','',1,2)",submitted.approval_id),/não está em aprovação/);
@@ -189,7 +193,18 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     assert.equal(await val("select count(*)::int from comprova.approval_decisions where decision='approve'"),2);
     assert.equal(await val("select count(*)::int from comprova.approval_email_outbox"),1);
     assert.equal(await val("select recipient from comprova.approval_email_outbox"),"owner@example.test");
+    const title = (await q(`select o.report_id,o.company_id,o.approval_id,o.beneficiary_user_id,o.external_reference,o.amount::text,
+      o.competence_date::text as competence,o.due_date::text as due,(o.due_date-o.competence_date) as days,
+      o.approved_at=r.approved_at and o.competence_date=(r.approved_at at time zone 'America/Sao_Paulo')::date as matches_approval
+      from comprova.conta_azul_payable_outbox o join comprova.reports r on r.id=o.report_id`)).rows;
+    assert.equal(title.length,1);
+    const approvedAmount = await val("select total_amount::text from comprova.reports where id=$1",report);
+    assert.deepEqual({ ...title[0], competence: undefined, due: undefined }, { report_id:report, company_id:company,
+      approval_id:submitted.approval_id, beneficiary_user_id:employee, external_reference:`INEPAD-${report}`,
+      amount:approvedAmount, competence:undefined, due:undefined, days:7, matches_approval:true });
     await as(null,"service_role");
+    assert.equal(await val("select count(*)::int from comprova.conta_azul_payable_outbox"),1);
+    await assert.rejects(q("update comprova.conta_azul_payable_outbox set amount=99"),/permission denied/);
     const first = (await q("select * from comprova.claim_approval_emails(5)")).rows;
     assert.equal(first.length,1);
     assert.equal((await q("select * from comprova.claim_approval_emails(5)")).rows.length,0);
@@ -213,6 +228,20 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await db.exec("reset role");
     assert.equal(await val("select status from comprova.approval_email_outbox"),"failed");
     assert.equal(await val("select last_error_code from comprova.approval_email_outbox"),"reconciliation_required");
+    await as(employee);
+    const rejectedReport = await createReport();
+    await manual(rejectedReport);
+    const rejectedFlow = await val("select comprova.submit_report($1)",rejectedReport);
+    const nonReimbursableReport = await createReport("BRL",availableProject,corporate);
+    await manual(nonReimbursableReport);
+    const corporateFlow = await val("select comprova.submit_report($1)",nonReimbursableReport);
+    await as(reviewer);
+    assert.equal((await val("select comprova.decide_report($1,'reject','Teste de rejeição',1,1)",rejectedFlow.approval_id)).status,"rejected");
+    assert.equal((await val("select comprova.decide_report($1,'approve','',1,1)",corporateFlow.approval_id)).status,"submitted");
+    await as(admin);
+    assert.equal((await val("select comprova.decide_report($1,'approve','',1,2)",corporateFlow.approval_id)).status,"approved");
+    await db.exec("reset role");
+    assert.equal(await val("select count(*)::int from comprova.conta_azul_payable_outbox"),1);
     assert.equal(await val("select count(*)::int from auth.users"),4);
     assert.equal(await val("select count(*)::int from storage.objects where bucket_id='untouched' and name='sentinel.txt'"),1);
   } finally { await db.close(); }
