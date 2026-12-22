@@ -70,7 +70,7 @@ export function refreshContaAzulToken(refreshToken: string) {
   return tokenRequest(new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }));
 }
 
-const readPaths = new Set(["/v1/pessoas/conta-conectada", "/v1/financeiro/categorias",
+const readPaths = new Set(["/v1/pessoas/conta-conectada", "/v1/pessoas", "/v1/financeiro/categorias",
   "/v1/financeiro/centros-de-custo", "/v1/financeiro/contas-financeiras"]);
 
 export async function contaAzulRead(accessToken: string, path: string, params?: URLSearchParams): Promise<unknown> {
@@ -100,20 +100,30 @@ export function validateContaAzulCompany(payload: unknown, expected: string) {
 }
 
 export type CatalogItem = { id: string; nome: string; dre?: boolean };
-export type Catalog = { categories: CatalogItem[]; projects: CatalogItem[]; financialAccounts: CatalogItem[] };
+export type Catalog = { categories: CatalogItem[]; projects: CatalogItem[]; financialAccounts: CatalogItem[]; suppliers: CatalogItem[] };
+
+// Catalogs cached before the mappings release have no supplier list. Refresh those
+// even inside the normal cache window, without treating a valid empty list as stale.
+export function hasCompleteContaAzulCatalog(value: unknown): value is Catalog {
+  const row = object(value);
+  return [row.categories, row.projects, row.financialAccounts, row.suppliers].every(Array.isArray);
+}
 
 export function catalogPage(payload: unknown, bucket: keyof Catalog) {
   const page = object(payload);
-  if (!Array.isArray(page.itens)) throw new ContaAzulError("A Conta Azul devolveu uma lista inválida.", 502);
+  const rows: unknown = bucket === "suppliers" ? page.items : page.itens;
+  const reportedTotal = bucket === "suppliers" ? page.totalItems : page.itens_totais;
+  if (!Array.isArray(rows)) throw new ContaAzulError("A Conta Azul devolveu uma lista inválida.", 502);
   const items: CatalogItem[] = [];
-  for (const raw of page.itens) {
+  for (const raw of rows) {
     const row = object(raw);
     if (typeof row.id !== "string" || typeof row.nome !== "string" || !row.id || !row.nome.trim()) continue;
     if (row.ativo === false || (bucket === "categories" && row.tipo !== "DESPESA")) continue;
     items.push({ id: row.id, nome: row.nome.trim().slice(0, 160),
       ...(bucket === "categories" ? { dre: typeof row.entrada_dre === "string" && !!row.entrada_dre } : {}) });
   }
-  return { items, readCount: page.itens.length, total: typeof page.itens_totais === "number" ? page.itens_totais : null };
+  return { items, readCount: rows.length, total: typeof reportedTotal === "number" &&
+    Number.isSafeInteger(reportedTotal) && reportedTotal >= 0 ? reportedTotal : null };
 }
 
 export function inDashboardSyncWindow(now = new Date()) {

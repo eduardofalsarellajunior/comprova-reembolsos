@@ -101,9 +101,9 @@ export async function lockedAccessToken(admin: Admin, row: ContaConnection, lock
 }
 
 export async function readCatalog(access: string, stopAt: number): Promise<Catalog> {
-  const result: Catalog = { categories: [], projects: [], financialAccounts: [] };
+  const result: Catalog = { categories: [], projects: [], financialAccounts: [], suppliers: [] };
   const endpoints = { categories: "/v1/financeiro/categorias", projects: "/v1/financeiro/centros-de-custo",
-    financialAccounts: "/v1/financeiro/contas-financeiras" } as const;
+    financialAccounts: "/v1/financeiro/contas-financeiras", suppliers: "/v1/pessoas" } as const;
   for (const key of Object.keys(endpoints) as Array<keyof Catalog>) {
     const items = new Map<string, Catalog[keyof Catalog][number]>();
     let complete = false;
@@ -111,7 +111,13 @@ export async function readCatalog(access: string, stopAt: number): Promise<Catal
     for (let page = 1; page <= 20 && !complete; page++) {
       if (Date.now() + 9000 > stopAt) throw new ContaAzulError("A atualização parou antes do limite de execução.", 503);
       const params = new URLSearchParams({ pagina: String(page), tamanho_pagina: String(size) });
-      if (key === "projects") params.set("filtro_rapido", "TODOS");
+      if (key === "categories") params.set("tipo", "DESPESA");
+      if (key === "projects") params.set("filtro_rapido", "ATIVO");
+      if (key === "financialAccounts") {
+        params.set("apenas_ativo", "true");
+        params.set("mostrar_caixinha", "true");
+      }
+      if (key === "suppliers") params.set("tipo_perfil", "Fornecedor");
       // No parallel calls and at most four starts/s while the company lease is held.
       await delay(260);
       let payload: unknown;

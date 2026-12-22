@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/workspace-browser";
 import type { Catalog } from "@/lib/conta-azul";
+import { ContaAzulMappingForm, type MappingCatalog, type MappingDraft, type MappingSnapshot } from "./conta-azul-mapping";
 
 type Status = { configured: boolean; hasCnpj: boolean;
   connection: { status: "disconnected" | "connected" | "reconnect_required"; name: string | null } | null;
@@ -19,6 +20,35 @@ const callbacks: Record<string, string> = {
 const showError = (error: unknown) => error instanceof Error ? error.message : "A integração não respondeu.";
 const getStatus = (companyId: string, signal?: AbortSignal) =>
   api<Status>(`${root}/status?companyId=${encodeURIComponent(companyId)}`, { signal });
+
+type ConnectedSnapshot = MappingSnapshot & { catalog: MappingCatalog; connectionRevision: string };
+
+function ConnectedMappings({ companyId }: { companyId: string }) {
+  const [snapshot, setSnapshot] = useState<ConnectedSnapshot>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<ConnectedSnapshot>(`${root}/mappings?companyId=${encodeURIComponent(companyId)}`, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setSnapshot(data); })
+      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(showError(failure)); });
+    return () => controller.abort();
+  }, [attempt, companyId]);
+
+  function save(draft: MappingDraft) {
+    return api<ConnectedSnapshot>(`${root}/mappings`, {
+      method: "PUT", body: JSON.stringify({ companyId, ...draft, connectionRevision: snapshot?.connectionRevision }),
+    });
+  }
+
+  if (error) return <div>
+    <p role="alert">{error}</p>
+    <button type="button" className="settingsButton" onClick={() => { setError(""); setAttempt((current) => current + 1); }}>Tentar carregar vínculos novamente</button>
+  </div>;
+  if (!snapshot) return <p role="status">Carregando vínculos do Conta Azul…</p>;
+  return <ContaAzulMappingForm catalog={snapshot.catalog} snapshot={snapshot} onSave={save} />;
+}
 
 export default function ContaAzulSettings({ companyId }: { companyId: string }) {
   const [status, setStatus] = useState<Status>();
@@ -60,10 +90,11 @@ export default function ContaAzulSettings({ companyId }: { companyId: string }) 
 
   const connected = status?.connection?.status === "connected";
   const needsReconnect = status?.connection?.status === "reconnect_required";
-  const label = { categories: "Categorias de despesa", projects: "Centros de custo", financialAccounts: "Contas financeiras" };
+  const catalog: MappingCatalog | null = connected ? status?.catalog ?? null : null;
+  const labels = { categories: "Categorias de despesa", projects: "Centros de custo", financialAccounts: "Contas financeiras", suppliers: "Fornecedores" };
   return <article className="settingsRecord">
     <div className="settingsRecordHeading"><div><strong>Conta Azul</strong>
-      <p>Piloto de leitura. Não cria fornecedores, contas a pagar ou baixas.</p>
+      <p>Consulta de cadastros e preparação de vínculos. O envio ao Conta Azul permanece desativado.</p>
       {status && (connected ? <p>Empresa conectada: {status.connection?.name}</p>
         : needsReconnect ? <p>A autorização precisa ser refeita.</p>
         : !status.configured ? <p>Integração ainda não configurada no servidor.</p> : <p>Empresa ainda não conectada.</p>)}
@@ -73,12 +104,20 @@ export default function ContaAzulSettings({ companyId }: { companyId: string }) 
         ? <button type="button" className="settingsButton" disabled={busy} onClick={() => void sync()}>Consultar cadastros</button>
         : <button type="button" className="settingsButton" disabled={busy} onClick={() => void connect()}>{needsReconnect ? "Reconectar Conta Azul" : "Conectar Conta Azul"}</button>)}
     </div>
-    {status?.catalog && connected && <>
-      <p>Atualizado em {status.catalogAt ? new Date(status.catalogAt).toLocaleString("pt-BR") : "data indisponível"}</p>
-      {(Object.keys(label) as Array<keyof Catalog>).map((kind) => <details key={kind}>
-        <summary>{label[kind]} ({status.catalog![kind].length})</summary>
-        <ul>{status.catalog![kind].map((item) => <li key={item.id}>{item.nome}{kind === "categories" && !item.dre ? " — vínculo com a DRE não informado" : ""}</li>)}</ul>
-      </details>)}
+    {connected && !catalog && <p>Consulte os cadastros para começar a configurar os vínculos.</p>}
+    {catalog && <>
+      <p>Atualizado em {status?.catalogAt ? new Date(status.catalogAt).toLocaleString("pt-BR") : "data indisponível"}</p>
+      {(Object.keys(labels) as Array<keyof MappingCatalog>).map((kind) => {
+        const items = catalog[kind] ?? [];
+        return <details key={kind}>
+          <summary>{labels[kind]} ({items.length})</summary>
+          {items.length ? <ul>{items.map((item) => <li key={item.id}>{item.nome}{kind === "categories" && !item.dre ? " — vínculo com a DRE não informado" : ""}</li>)}</ul>
+            : <p>Nenhum cadastro encontrado.</p>}
+        </details>;
+      })}
+      {catalog.suppliers === undefined
+        ? <p>A última consulta ainda não inclui fornecedores. Consulte os cadastros novamente para abrir os vínculos.</p>
+        : <ConnectedMappings key={`${companyId}:${status?.catalogAt}`} companyId={companyId} />}
     </>}
     {notice && <p role="status">{notice}</p>}
   </article>;

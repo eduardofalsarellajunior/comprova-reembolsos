@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f4f7fa; font: 16px/1.5 system-ui, sans-serif; }
+input, button, select { font: inherit; }
+button { cursor: pointer; }
+.mappingPreview.settingsWorkspace { display: block; max-width: 980px; min-height: 100dvh; margin: 0 auto; padding: clamp(20px, 6vw, 52px); }
+.mappingPreviewHeader { margin-bottom: 24px; }
+.mappingPreviewPath { color: var(--settings-blue); font-size: .88rem; font-weight: 650; }
+.mappingPreviewHeader h1 { margin: 6px 0; font-size: clamp(1.65rem, 5vw, 2.4rem); line-height: 1.15; }
+.mappingPreviewHeader p { max-width: 68ch; }
+.mappingPreviewCard { padding: clamp(12px, 4vw, 30px); border: 1px solid var(--settings-line); border-radius: 14px; background: white; }

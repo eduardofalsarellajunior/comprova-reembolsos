@@ -47,7 +47,9 @@ function Get-SafeFilePath {
   if ($Relative -match '(?i)(^|/)(\.git|node_modules|\.next|\.vercel|\.temp|comprovantes[^/]*)(/|$)|(^|/)\.env|(\.(xls|xlsx|csv|zip|pdf|pem|key|pfx|p12))$') {
     throw "Arquivo privado ou indevido: $Relative"
   }
-  if ($Relative -notmatch '(?i)\.(md|tsx?|css|json|mjs|cjs|ps1|py|sql|svg|png)$') { throw "Extensao nao revisada: $Relative" }
+  # Allow only the reviewed synthetic example template, not generated HTML or exports.
+  if ($Relative -cne 'examples/conta-azul-vinculos/index.html' -and
+      $Relative -notmatch '(?i)\.(md|tsx?|css|json|mjs|cjs|ps1|py|sql|svg|png)$') { throw "Extensao nao revisada: $Relative" }
   if ($Relative.EndsWith('.png') -and !$Relative.StartsWith('public/inepad-reembolso/')) {
     throw 'Apenas imagens de marca explicitamente revisadas podem ser publicadas.'
   }

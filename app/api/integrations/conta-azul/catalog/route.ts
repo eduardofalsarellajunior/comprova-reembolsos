@@ -1,4 +1,4 @@
-import { contaAzulConfigured, contaAzulRead, ContaAzulError, inDashboardSyncWindow, validateContaAzulCompany } from "@/lib/conta-azul";
+import { contaAzulConfigured, contaAzulRead, ContaAzulError, hasCompleteContaAzulCatalog, inDashboardSyncWindow, validateContaAzulCompany } from "@/lib/conta-azul";
 import { claimCatalog, CONTA_CONNECTIONS, context, deadline, expectedCnpj, fail, json, lockedAccessToken, readCatalog, saveWithLock } from "@/lib/conta-azul-server";
 
 export const runtime = "nodejs";
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     .eq("company_id", ctx.companyId).maybeSingle();
   if (error) return fail("Não foi possível consultar os cadastros da Conta Azul.", 503);
   if (data?.status !== "connected") return fail("Conecte a empresa na Conta Azul antes de consultar os cadastros.", 409);
-  if (data.catalog && Date.now() - Date.parse(data.catalog_at ?? "") < 24 * 60 * 60_000) {
+  if (hasCompleteContaAzulCatalog(data.catalog) && Date.now() - Date.parse(data.catalog_at ?? "") < 24 * 60 * 60_000) {
     return json({ catalog: data.catalog, catalogAt: data.catalog_at, fromCache: true });
   }
   const cooldown = Math.ceil((Date.parse(data.retry_after ?? "") - Date.now()) / 1000);
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     lock = await claimCatalog(ctx.admin, ctx.companyId);
     if (!lock) return fail("Uma consulta da empresa está em andamento. Tente novamente em alguns instantes.", 409);
     // A concurrent request may have refreshed immediately before this request obtained the lease.
-    if (lock.connection.catalog && Date.now() - Date.parse(lock.connection.catalog_at ?? "") < 24 * 60 * 60_000) {
+    if (hasCompleteContaAzulCatalog(lock.connection.catalog) && Date.now() - Date.parse(lock.connection.catalog_at ?? "") < 24 * 60 * 60_000) {
       return json({ catalog: lock.connection.catalog, catalogAt: lock.connection.catalog_at, fromCache: true });
     }
     const expected = await expectedCnpj(ctx.admin, ctx.companyId);

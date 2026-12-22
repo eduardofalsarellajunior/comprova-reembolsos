@@ -1,5 +1,16 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — homologação dos vínculos da Conta Azul
+
+- **Atualizado:** 2026-12-22 15:21 -03:00, Local/Windows, clone separado e limpo na abertura, base `codex/continuity=f2bed66`. Checkout antigo preservado; continuação após interrupção do trabalho paralelo.
+- **Objetivo autorizado:** tela para conta pagadora, tipo de despesa → categoria, projeto → centro de custo e colaborador → fornecedor. Somente teste, sem ativar envio, sem produção.
+- **Infra verificada:** não foi identificado banco Supabase separado nem branch de homologação. O Preview ligado ao aplicativo não comprovou isolamento e não foi usado. A [demonstração independente](https://inepad-vinculos-conta-azul-teste-hxsie441p-edufal.vercel.app/) roda em outro projeto Vercel, sem credenciais, repositório ligado ou backend.
+- **Concluído:** contrato da tela e da API acordado; catálogo em leitura passa a incluir fornecedores e caixinhas. Fluxo de exportação permanece desativado.
+- **Concluído e verificado no clone:** tela, API e migration privada; revisão obrigatória da conexão/catálogo no salvamento. Dez testes JS e dois PostgreSQL descartáveis passaram. Chromium confirmou salvar os quatro vínculos, restaurar após recarregar, layout celular e ausência de rede externa; o HTML portátil também salvou em modo arquivo. ESLint, TypeScript, build Next/Webpack (25/25 páginas) e `git diff --check` passaram.
+- **Entrega de teste:** Vercel `dpl_3PB2i8RSTRvDspTfXhff7BCc55mq`, READY/staging. O único arquivo do deploy é HTML sintético com CSP `connect-src 'none'`; HTTP autenticado 200, requisição sem sessão encaminha para login Vercel. No primeiro deploy do projeto independente, a plataforma classificou o mesmo HTML como production do próprio projeto de demonstração; o URL entregue é do segundo deploy, explicitamente staging. Nenhuma mudança no projeto real, confirmado pelo alias ativo em `main=e6c8b72` e pelo mesmo deployment anterior.
+- **Sincronização:** revisão-base `f2bed66`; transferir o código e o registro juntos, apenas em `codex/continuity`, conferindo o SHA remoto. Nenhuma migration aplicada a Supabase remoto, nenhuma conexão ou envio ao ERP.
+- **Próxima ação exata:** usuário homologa a tela com os quatro dados fictícios. Para usar os cadastros reais do ERP de teste, identificar um Supabase separado aprovado e um cadastro OAuth com callback correspondente, aplicar migrations só nesse ambiente e testar login e persistência autenticada. Manter fila sem envio.
+
 ## Checkpoint atual — Conta Azul: uma conta por aprovação final
 
 - **Atualizado:** 2026-12-16 21:54 -03:00. Local/Windows, clone separado, base `codex/continuity=af78094` e `main=e6c8b72` verificadas. Usuário confirmou explicitamente uma única conta por relatório e competência na data da aprovação, substituindo o agrupamento por dia da despesa.

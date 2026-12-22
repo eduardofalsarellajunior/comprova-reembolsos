@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildContaAzulAuthorizationUrl, catalogPage, contaAzulConfigured, contaAzulRead,
+import { buildContaAzulAuthorizationUrl, catalogPage, contaAzulConfigured, contaAzulRead, hasCompleteContaAzulCatalog,
   exchangeContaAzulCode, inDashboardSyncWindow, refreshContaAzulToken, retryAfterSeconds, validateContaAzulCompany } from "../lib/conta-azul.ts";
 import { allocateContaAzulCents, contaAzulApprovalDates, prepareContaAzulPayableDraft } from "../lib/conta-azul-payable-draft.ts";
 
@@ -44,9 +44,12 @@ test("OAuth uses exact callback and scopes, rotates to the returned token, and n
   await contaAzulRead("fixture-access", "/v1/financeiro/categorias", new URLSearchParams({ pagina: "1" }));
   assert.equal(calls.at(-1).init.method, "GET");
   assert.equal(calls.at(-1).url, "https://api-v2.contaazul.com/v1/financeiro/categorias?pagina=1");
+  await contaAzulRead("fixture-access", "/v1/pessoas", new URLSearchParams({ tipo_perfil: "Fornecedor" }));
+  assert.equal(calls.at(-1).init.method, "GET");
+  assert.equal(calls.at(-1).url, "https://api-v2.contaazul.com/v1/pessoas?tipo_perfil=Fornecedor");
   await assert.rejects(contaAzulRead("fixture-access", "/v1/financeiro/contas-a-pagar"), /fora do modo leitura/);
   await assert.rejects(contaAzulRead("fixture-access", "//example.invalid/v1/financeiro/categorias"), /fora do modo leitura/);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
 });
 
 test("verifies the connected company and strips extra financial fields from lists", () => {
@@ -63,6 +66,16 @@ test("verifies the connected company and strips extra financial fields from list
   const bank = catalogPage({ itens: [{ id: "c1", nome: "Conta QA", agencia: "teste-oculto", saldo: 10 }] }, "financialAccounts");
   assert.deepEqual(bank.items, [{ id: "c1", nome: "Conta QA" }]);
   assert.throws(() => catalogPage({ data: [] }, "categories"), /lista inválida/);
+});
+
+test("suppliers use the People API contract, omit private fields, and invalidate old cached catalogs", () => {
+  assert.deepEqual(catalogPage({ items: [
+    { id: "f1", nome: "Fornecedor QA", documento: "oculto", email: "oculto", telefone: "oculto", ativo: true },
+    { id: "f2", nome: "Inativo", ativo: false },
+  ], totalItems: 2 }, "suppliers"), { items: [{ id: "f1", nome: "Fornecedor QA" }], readCount: 2, total: 2 });
+  const previous = { categories: [], projects: [], financialAccounts: [] };
+  assert.equal(hasCompleteContaAzulCatalog(previous), false);
+  assert.equal(hasCompleteContaAzulCatalog({ ...previous, suppliers: [] }), true);
 });
 
 test("protects the panel's Brasília window and handles Retry-After priority", () => {
