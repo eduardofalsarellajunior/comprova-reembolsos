@@ -12,7 +12,7 @@ const hashOf = (text) => createHash("sha256").update(text).digest("base64");
 // Normalize line endings as HTML does before its CSP hashes are evaluated.
 const js = script.replace(/\r\n?/g, "\n");
 const style = css.replace(/\r\n?/g, "\n");
-const portable = html
+const portable = html.replace(/\r\n?/g, "\n")
   .replace("script-src 'self'; style-src 'self'", `script-src 'sha256-${hashOf(js)}'; style-src 'sha256-${hashOf(style)}'`)
   .replace('<link rel="stylesheet" href="./app.css">', () => `<style>${style}</style>`)
   .replace('    <script src="./app.js" defer></script>\n', "")
