@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import test from "node:test";
+const { PGlite } = await import(process.env.COMPROVA_PGLITE_MODULE || "@electric-sql/pglite");
+const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [company,report,approval,owner,approver,payment,project] = Array.from({length:7}, (_,i)=>id(i+1));
+const load = (name) => readFile(new URL("../supabase/migrations/"+name,import.meta.url),"utf8");
+const [bank, supplier, cost, category] = [8,9,10,11].map(id);
+
+async function seed(db) {
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role bypassrls;
+      create schema auth; create schema comprova; grant usage on schema comprova to service_role, authenticated;
+      create function auth.uid() returns uuid language sql as 'select ''${approver}''::uuid';
+      create table comprova.companies(id uuid primary key);
+      create table comprova.payment_methods(id uuid primary key,company_id uuid,reimbursable boolean);
+      create table comprova.projects(id uuid primary key,company_id uuid,name text,active boolean);
+      create table comprova.reports(id uuid primary key,company_id uuid,owner_id uuid,currency text,
+        payment_method_id uuid,status text,approved_at timestamptz,total_amount numeric,report_code text,name text);
+      create table comprova.report_projects(report_id uuid, project_id uuid, allocation_percentage numeric, position smallint);
+      create table comprova.approval_instances(id uuid primary key, report_id uuid,status text,decided_by uuid,attempt int,current_step int);
+      create table comprova.approval_decisions(instance_id uuid,attempt int,step_order int,approver_user_id uuid,decision text);
+      create table comprova.conta_azul_company_connections(company_id uuid, status text, external_company_id text,catalog_at timestamptz);
+      create table comprova.conta_azul_company_mappings(company_id uuid,external_company_id text,
+        financial_account_id text,suppliers jsonb,projects jsonb,updated_at timestamptz);
+      grant select on comprova.conta_azul_company_mappings,comprova.conta_azul_company_connections to service_role;
+      insert into comprova.companies values ('${company}');
+      insert into comprova.payment_methods values ('${payment}','${company}',true);
+      insert into comprova.projects values ('${project}','${company}','Projeto QA',true);
+      insert into comprova.reports values
+        ('${report}','${company}','${owner}','BRL','${payment}','submitted',null,16.07,'INP-7','QA');
+      insert into comprova.report_projects values ('${report}','${project}',100,0);
+      insert into comprova.approval_instances values ('${approval}','${report}','pending','${approver}',1,2);
+      insert into comprova.approval_decisions values ('${approval}',1,2,'${approver}','approve');
+      insert into comprova.conta_azul_company_connections values ('${company}','connected','123',date_trunc('second',now()));
+      insert into comprova.conta_azul_company_mappings values ('${company}','123','${bank}',
+        '{"${owner}":"${supplier}"}','{"${project}":"${cost}"}',date_trunc('second',now()));
+    `);
+    await db.exec(await load("20261217005054_comprova_conta_azul_approval_outbox.sql"));
+    await db.exec(await load("20261229195130_comprova_conta_azul_payable_dispatch_guard.sql"));
+}
+
+const approve = db => db.exec("update comprova.approval_instances set status='approved'; update comprova.reports set status='approved', approved_at=date_trunc('second',now());");
+
+test("final approval creates one eligible item; private durable attempt cannot be reused or deleted", async () => {
+  const db = new PGlite();
+  const value = async (sql,params=[]) => Object.values((await db.query(sql,params)).rows[0])[0];
+  try {
+    await seed(db);
+    await assert.rejects(db.exec("update comprova.reports set status='approved', approved_at=date_trunc('second',now())"),
+      /sem aprovação final/);
+    assert.equal(await value("select count(*)::int from comprova.conta_azul_payable_outbox"),0);
+    await approve(db);
+    await db.exec("set role authenticated");
+    await assert.rejects(db.query("select * from comprova.conta_azul_payable_attempts"), /permission denied/);
+    await db.exec("reset role; set role service_role");
+    const jobs=await db.query("select * from comprova.conta_azul_payable_work($1,now()-interval '1 day','123',1)",[company]);
+    assert.equal(jobs.rows.length,1);
+    assert.equal(jobs.rows[0].requester_id,owner);
+    assert.equal(Number(jobs.rows[0].amount_cents),1607);
+    const reserve=`select comprova.reserve_conta_azul_payable($1,$2,'123',$3,$4,now()-interval '1 day',
+      date_trunc('month',now() at time zone 'America/Sao_Paulo')::date,date_trunc('second',now()),date_trunc('second',now()))`;
+    // Allow independent statement times but pin the exact source revisions.
+    const ct=await value("select catalog_at from comprova.conta_azul_company_connections");
+    const sql=reserve.replace("date_trunc('second',now()),date_trunc('second',now())","$5,$5");
+    const args=[report,company,approval,jobs.rows[0].approved_at,ct];
+    assert.equal(await value(sql,args),true);
+    assert.equal(await value(sql,args),false);
+    assert.equal(await value("select count(*)::int from comprova.conta_azul_payable_attempts"),1);
+    await assert.rejects(db.query("delete from comprova.conta_azul_payable_attempts"), /permission denied/);
+    assert.equal((await db.query("select * from comprova.conta_azul_payable_work($1,now()-interval '1 day','123',1)",[company])).rows.length,0);
+  } finally { await db.close(); }
+});
+
+test("internal route uses the real SQL queue and one simulated ERP write; an interrupted response only gets reconciled", async (t) => {
+  const db = new PGlite();
+  const origin = "https://comprova-reembolsos.vercel.app";
+  const erp = "123", cnpj = "11222333000144";
+  const clock = new Intl.DateTimeFormat("sv-SE", { year:"numeric", month:"2-digit", timeZone:"America/Sao_Paulo" });
+  const month = () => clock.format(new Date()) + "-01";
+  const secret = "fixture-only-server-secret-000000000000";
+  const cfg = {
+    CONTA_AZUL_AUTO_SEND_ENABLED:"false", CONTA_AZUL_AUTO_SEND_COMPANY_ID:company,
+    CONTA_AZUL_AUTO_SEND_AFTER:new Date(Date.now()-60_000).toISOString(),
+    CONTA_AZUL_SYNC_CRON_SECRET:secret, CONTA_AZUL_REDIRECT_URI:origin+"/api/integrations/conta-azul/callback", VERCEL_ENV:"production",
+  };
+  const saved = Object.fromEntries(Object.keys(cfg).map(k=>[k,process.env[k]]));
+  Object.assign(process.env,cfg);
+  t.after(()=>{ for(const [k,v] of Object.entries(saved)) v===undefined ? delete process.env[k] : process.env[k]=v; });
+  const mocks = {
+    // Thin service adapter: route and worker are the real modules. SQL and role
+    // permissions execute against disposable Postgres; only transport is mocked.
+    admin: {
+      async rpc(name,arg) {
+        if(name==="conta_azul_payable_work") {
+          const rows=(await db.query("select to_jsonb(w) as item from comprova.conta_azul_payable_work($1,$2,$3,$4) w",
+            [arg.p_company,arg.p_after,arg.p_erp,arg.p_limit])).rows;
+          return {data:rows.map(x=>x.item),error:null};
+        }
+        assert.equal(name,"reserve_conta_azul_payable");
+        const {rows}=await db.query("select comprova.reserve_conta_azul_payable($1,$2,$3,$4,$5,$6,$7,$8,$9) as reserved",
+          [arg.p_report,arg.p_company,arg.p_erp,arg.p_approval,arg.p_approved_at,arg.p_after,arg.p_competence,arg.p_catalog_at,arg.p_mapped_at]);
+        return {data:rows[0].reserved,error:null};
+      },
+      from(tableName) {
+        let update, filters={};
+        const chain={
+          select(columns) { assert.equal(columns,"financial_account_id,projects,suppliers,updated_at"); return chain; },
+          update(values){ update=values; return chain; },
+          eq(k,v) { filters[k]=v; return chain; },
+          async maybeSingle() {
+            assert.equal(tableName,"conta_azul_company_mappings");
+            const {rows}=await db.query(`select to_jsonb(m) as row from comprova.conta_azul_company_mappings m
+              where company_id=$1 and external_company_id=$2`,[filters.company_id,filters.external_company_id]);
+            return {data:rows[0]?.row??null,error:null};
+          },
+          async neq(k,v) {
+            assert.equal(tableName,"conta_azul_payable_attempts");
+            assert.deepEqual([k,v],["state","confirmed"]);
+            await db.query(`update comprova.conta_azul_payable_attempts set state=$1,checked_at=$2
+              where report_id=$3 and company_id=$4 and erp_company=$5 and state<>'confirmed'`,
+              [update.state,update.checked_at,filters.report_id,filters.company_id,filters.erp_company]);
+            return {error:null};
+          },
+        };
+        return chain;
+      },
+    },
+    async claim(_admin,companyId) {
+      assert.equal(companyId,company);
+      const { rows }=await db.query("select to_jsonb(c) as row from comprova.conta_azul_company_connections c where company_id=$1",[company]);
+      return {id:"fixture-lease",connection:{...rows[0].row,catalog:{
+        financialAccounts:[{id:bank,nome:"Itaú - conta corrente"}],
+        projects:[{id:cost,nome:"Centro QA"}], suppliers:[{id:supplier,nome:"Solicitante QA"}],
+        categories:[{id:category,nome:"Reembolso de projetos"}],
+      }}};
+    },
+  };
+  globalThis.__inepadContaAzulQa = mocks;
+  t.after(()=>{delete globalThis.__inepadContaAzulQa;});
+  const moduleUrl = text => "data:text/javascript,"+encodeURIComponent(text);
+  const aliases = {
+    "@/lib/supabase/admin":moduleUrl("export const createAdminSupabase=()=>globalThis.__inepadContaAzulQa.admin"),
+    "@/lib/conta-azul-server":moduleUrl(`export const claimCatalog=(...args)=>globalThis.__inepadContaAzulQa.claim(...args);
+      export const expectedCnpj=async()=>"${cnpj}"; export const lockedAccessToken=async()=>"fixture-erp-token";
+      export const saveWithLock=async(_a,_b,_c,d)=>{if(d.lock_id!==null) throw Error("unexpected lease write")};`),
+  };
+  const hook=registerHooks({resolve(specifier,ctx,next){
+    if(Object.hasOwn(aliases,specifier)) return {url:aliases[specifier],shortCircuit:true};
+    if(specifier.startsWith("@/lib/")) return next(new URL("../"+specifier.slice(2)+".ts",import.meta.url).href,ctx);
+    if(specifier==="./conta-azul-payable-draft") return next(specifier+".ts",ctx);
+    return next(specifier,ctx);
+  }});
+  t.after(()=>hook.deregister());
+  const { POST }=await import("../app/api/internal/conta-azul-reembolsos/route.ts");
+  const call = async (key=secret) => {
+    const response=await POST(new Request(origin+"/api/internal/conta-azul-reembolsos",{
+      method:"POST",headers:{authorization:"Bearer "+key},
+    }));
+    return [response.status,await response.json()];
+  };
+  let written=null, sendCalls=0, visible=false, expectedDue=null, wrongTenant=false;
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    const target=new URL(url);
+    assert.equal(target.origin,"https://api-v2.contaazul.com");
+    assert.equal(init.headers.Authorization,"Bearer fixture-erp-token");
+    if(target.pathname==="/v1/pessoas/conta-conectada"){
+      assert.equal(init.method,"GET");
+      return Response.json({id_empresa:wrongTenant?"124":erp,documento:cnpj});
+    }
+    if(target.pathname==="/v1/financeiro/contas-a-pagar"){
+      assert.equal(init.method,"POST");
+      sendCalls++;
+      assert.equal(sendCalls,1);
+      const draft=JSON.parse(init.body);
+      assert.equal(draft.id_fornecedor,supplier);
+      assert.equal(draft.conta_financeira,bank);
+      assert.equal(draft.data_competencia,month());
+      assert.equal(draft.descricao,"INP-7/QA/Projeto QA/");
+      assert.equal(draft.rateio.length,1);
+      assert.equal(draft.rateio[0].id_categoria,category);
+      assert.equal(draft.condicao_pagamento.parcelas.length,1);
+      assert.equal(draft.condicao_pagamento.parcelas[0].data_vencimento,expectedDue);
+      assert.doesNotMatch(init.body,/baixa|valor_pago|agendado|metodo_pagamento/);
+      written={id:id(21),referencia_externa:draft.referencia_externa,data_vencimento:expectedDue,
+        data_competencia:draft.data_competencia,status_traduzido:"EM_ABERTO",status:"PENDING",
+        pago:0,total:draft.valor,nao_pago:draft.valor};
+      throw new Error("Simulação de conexão perdida após o ERP receber");
+    }
+    assert.equal(target.pathname,"/v1/financeiro/eventos-financeiros/contas-a-pagar/buscar");
+    assert.equal(init.method,"GET");
+    assert.equal(target.searchParams.get("descricao"),"INP-7");
+    const itens=written&&visible?[written]:[];
+    return Response.json({itens,itens_totais:itens.length});
+  });
+  try {
+    await seed(db);
+    assert.deepEqual(await call(),[503,{outcome:"disabled"}]);
+    assert.equal((await call("incorrect"))[0],401);
+    process.env.CONTA_AZUL_AUTO_SEND_ENABLED="true";
+    await db.exec("set role service_role");
+    assert.deepEqual(await call(),[200,{outcome:"no_eligible_report"}]);
+    await db.exec("reset role");
+    await approve(db);
+    expectedDue=(await db.query("select due_date::text as due from comprova.conta_azul_payable_outbox")).rows[0].due;
+    await db.exec("set role service_role");
+    wrongTenant=true;
+    assert.deepEqual(await call(),[200,{outcome:"company_not_confirmed"}]);
+    wrongTenant=false;
+    assert.deepEqual(await call(),[200,{outcome:"needs_reconciliation"}]);
+    assert.equal(sendCalls,1);
+    assert.deepEqual(await call(),[200,{outcome:"no_eligible_report"}]);
+    assert.equal((await db.query("select state from comprova.conta_azul_payable_attempts")).rows[0].state,"needs_reconciliation");
+    await db.exec("reset role; update comprova.conta_azul_payable_attempts set reserved_at=now()-interval '6 minutes',checked_at=null; set role service_role");
+    visible=true;
+    assert.deepEqual(await call(),[200,{outcome:"confirmed"}]);
+    assert.deepEqual(await call(),[200,{outcome:"no_eligible_report"}]);
+    assert.equal(sendCalls,1);
+    assert.equal((await db.query("select state from comprova.conta_azul_payable_attempts")).rows[0].state,"confirmed");
+    assert.equal((await db.query("select status from comprova.reports where id=$1",[report])).rows[0].status,"approved");
+  } finally { await db.close(); }
+});

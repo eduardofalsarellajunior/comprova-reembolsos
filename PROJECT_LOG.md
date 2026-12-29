@@ -507,3 +507,204 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 - **Continuidade:** primeira tentativa do publisher parou antes do commit devido à extensão HTML. A exceção foi limitada ao caminho exato do template sintético revisado; os artefatos de build e outros HTML permanecem fora da lista, e a checagem de conteúdo permanece ativa.
 - **Ajuste de portabilidade:** a geração do HTML normaliza também o template antes de remover as tags de recursos externos, para aceitar checkouts com CRLF. Primeiro checkpoint confirmado em `a6c73c9`, com `main` intacta.
 - **Próximo passo:** validar a tela com o usuário. Para homologação autenticada, configurar banco e OAuth exclusivos de teste e comprovar leitura da conta correta e persistência dos quatro vínculos, sem habilitar envio ou baixa.
+
+## 2026-12-22 15:39 -03:00 — Preparação da homologação conectada à Conta Azul
+
+- **Escopo:** o usuário validou a prévia fictícia e autorizou preparar banco e OAuth separados para consultar e mapear o mesmo ERP de teste, sem produção e sem exportação. Clone Local/Windows em `774f264`, produção reconfirmada em `e6c8b72`.
+- **OAuth:** app DEV usa a URI fixa do portal; versão de homologação permite concluir o retorno manualmente na tela autenticada, sem guardar código no navegador nem expor segredo. O servidor recusa origem, Supabase ou CNPJ divergente e exige o administrador, cookie e estado de uso único. A troca e a renovação são de autenticação; nenhuma chamada de escrita financeira foi acrescentada.
+- **Banco:** a lista versionada contém 23 migrations, exclui os SQL do legado `public` e do override da Data API compartilhada. Novo grant limitado a `companies.id,tax_id` para `service_role`. Instalação limpa, separação de papéis e persistência de vínculos confirmadas em banco descartável. Nenhuma migration ou criação de projeto Supabase remota executada; organização e custo aguardam decisão.
+- **Vercel:** o projeto separado `inepad-reembolso-homologacao` não tem vínculo Git e requer login em todos os deploys. Foram configuradas apenas a origem e a chave de cifragem exclusiva no Preview, sem ler ou mostrar o valor. O primeiro ensaio de página provisória falhou porque o projeto forçava build Next; corrigido o preset apenas no projeto novo. O deploy `dpl_12aeE3Ld4mXzmJqQPQ6rsriktKbU` ficou READY/staging e contém apenas uma página estática de aviso, não o aplicativo conectado. Nenhuma alteração no site real.
+- **Validação:** 13 testes Node e 4 testes PostgreSQL descartáveis passaram. A tentativa de instalar dependências offline falhou por ausência de um pacote em cache; a instalação fixada pelo lockfile funcionou com a dependência disponível. Sem testar credenciais, empresa ou dados reais em homologação nesta etapa.
+- **Próximo passo:** confirmar organização e custo antes de criar um Supabase novo; aplicar a lista somente nele e preparar o deploy Next.js no staging protegido, com os segredos do app DEV inseridos diretamente no painel. Consulte [o roteiro de homologação](docs/CONTA-AZUL-HOMOLOGACAO.md).
+- **Organização/custo (atualização):** usuário escolheu Eduardo INEPAD. A estimativa retornada pelo Supabase foi de US$ 10/mês para um novo projeto. O custo não foi aceito ainda; não foi feito o provisionamento nem alterado o projeto Comercial INEPAD.
+
+## 2026-12-22 21:58 -03:00 — Isolamento do banco reafirmado
+
+- **Decisão:** usuário esclareceu que INEPAD Reembolso/COMPROVA é o schema `comprova` no projeto compartilhado existente. O schema abriga o sistema produtivo; não se tornou destino de teste. Não foi criado projeto Supabase, não houve cobrança confirmada, e não houve mudanças no banco compartilhado.
+- **Alternativa:** documentação oficial exige runtime de containers para o Supabase local em Windows. Nesta máquina não foram encontrados Docker/Podman e o Windows informou que o WSL não está instalado. Não foi feita instalação global. Opções em aberto: instalar runtime local autorizado ou escolher uma organização Free com vaga e projeto isolado. O destino Vercel provisionado continua só com página provisória sem backend.
+- **Validação da retomada:** ESLint, TypeScript, 13 testes Node e o smoke do build passaram. Login local HTTP 200; rota manual sem configuração HTTP 404; nenhum pedido ao ERP.
+- **Transferência:** push de continuidade bloqueado antes de iniciar pela revisão de permissões devido ao destino público. A versão e o checkpoint foram preservados localmente; publicação pendente de autorização explícita.
+
+## 2026-12-22 22:12 -03:00 — Schema privado criado para a homologação Conta Azul
+
+- **Autorização:** criar um schema dedicado no Comercial INEPAD e preparar o OAuth DEV sem alterações em `comprova` ou envio. Nenhum novo projeto Supabase foi criado.
+- **Aplicação:** `20261223010536_comprova_homologacao_conta_azul_private.sql` publicada apenas como migration remota `20261223011021` no destino autorizado. Duas tabelas com FORCE RLS, duas roles exclusivas e inicialmente NOLOGIN, uma linha vazia de configuração. Sem Auth/Storage, Data API ou cópia de dados.
+- **Inventário comparativo:** metadados de relações, rotinas e políticas de `comprova`, de configuração do autenticador e dos buckets mantiveram a mesma impressão. Projeto web produtivo permanece em `e6c8b72`. Teste de SQL em PostgreSQL descartável confirmou grants e RLS.
+- **Bloqueio defensivo:** no projeto compartilhado o papel PostgreSQL herdaria permissões de `PUBLIC` fora do schema de teste; por isso a conexão direta não foi ativada e nenhuma senha/DSN foi criada. OAuth segue desconectado, com 0 tokens e 0 vínculos. Alterar ACL de outros sistemas não está autorizado.
+- **Próximo passo:** decidir se autoriza expor somente o schema novo na Data API, preservando a lista existente e limitando o acesso a um usuário de homologação. Portar o piloto para essa via antes de cadastrar o app DEV; não publicar a tentativa de acesso direto.
+
+## 2026-12-23 14:53 -03:00 — Controle de leitura da homologação em teste local
+
+- **Mudança local:** migration `20261223175251_comprova_homologacao_data_api_gate.sql`, teste descartável e atualização do guia/lista de continuidade. O controle recusa acessos até provisionar o operador, exige identidade conhecida e credencial do servidor e limita a seleção a metadados e vínculos. Não fornece acesso direto aos tokens nem alteração de dados.
+- **Testes:** 2/2 testes PostgreSQL descartáveis afirmaram que o esquema básico e o controle respeitam as permissões esperadas. Sessão sem credencial, identidade errada e usuário anônimo não leem; condições corretas leem apenas a seleção permitida e não gravam. As tabelas vizinhas e o override de API do fixture permaneceram iguais. A validação local não reproduz a camada HTTP real.
+- **Consulta remota não mutante:** novo schema presente; controle novo não aplicado; login direto e exposição no override continuam desligados; OAuth desconectado. Não houve alteração de banco, configuração compartilhada, deploy, chamadas ao Conta Azul ou envio de lançamentos nesta etapa.
+- **Retomada:** obter autorização específica para a única adição na lista compartilhada; adaptar a persistência do app de teste sem usar login PostgreSQL direto nem credencial compartilhada. Mudanças locais, sincronização pendente (consulta Git por DNS indisponível e publicação pública não reautorizada).
+
+## 2026-12-23 15:43 -03:00 — Data API de homologação habilitada; OAuth aguardando conta DEV
+
+- **Autorização:** somente acréscimo de `comprova_homologacao` à Data API do Comercial INEPAD, preparação do OAuth de teste e envio desligado.
+- **Migrations remotas:** gate de leitura `20261223183914`, exposição por apêndice `20261223184040`, persistência OAuth `20261223184209`. Primeira tentativa do gate foi revertida; ajuste transitório para transferência do dono da função em PostgreSQL gerenciado preserva a associação original da role. Sem reset da lista nem alterações de permissões em schemas vizinhos.
+- **Verificação ao vivo:** lista após mudança igual à anterior com uma única adição; impressões de outras configurações da API e de grants/RLS/políticas existentes iguais. Login dedicado desativado. Teste em transação descartada negou o acesso a outra identidade e validou a resposta protegida sem devolver tokens. OAuth desconectado e nenhum operador persistido nesse teste.
+- **Código e QA:** o Preview usa somente as operações de banco dedicadas à homologação, com usuário e segredo do servidor, sem Service Role. PGlite 4/4 e Node 9/9 (incluindo origem do Preview, erro de empresa, replay, refresh, catálogo e concorrência de vínculo). Produção Vercel continua em `e6c8b72`. Chave pública de login cadastrada só no Preview do projeto de teste; não acessamos a API do Conta Azul ou criamos títulos.
+- **Próxima ação:** concluir preparação do Preview protegido, identificar o login existente autorizado e obter a configuração DEV pelo painel protegido. Autorizar no ERP de teste, verificar o catálogo e os vínculos. Sem publicação GitHub neste checkpoint.
+- **Preview:** pacote autocontido de dez arquivos, sem configurações reais, validado por build independente. Vercel `dpl_9qefdnXsGDHNveUWsLpQSGW8jUyM` READY/staging no projeto isolado, sem promoção e com proteção Vercel de todos os deploys mantida. Login indicado não foi encontrado no Auth do aplicativo; nenhuma conta foi criada nem alterada.
+
+## 2026-12-24 20:35 -03:00 — Operador confirmado e associação de teste provisionada
+
+- O usuário autorizou o login existente utilizado no COMPROVA e pediu seguir com a Conta Azul DEV. O perfil existente foi verificado; não foi criado ou alterado em Auth. Somente a associação privada no schema de homologação foi gravada, junto à configuração interna exclusiva no Preview do projeto isolado.
+- Verificação no destino confirmou operador único, associação coerente, ausência de tokens e vínculos e login direto desabilitado. Produção continua na mesma revisão e deployment; não houve transações financeiras ou chamadas à Conta Azul.
+- A Vercel confirmou os nomes dos segredos internos, mas não listou as três variáveis do ERP no Preview, nem por nome nem por ID do projeto. Não publicar novo build até confirmar essas configurações. O passo final precisa do consentimento do operador no ERP DEV; nenhuma credencial ou informação pessoal foi escrita neste registro.
+
+## 2026-12-26 22:28 -03:00 — Homologação Conta Azul por identidade da empresa, sem CNPJ
+
+- A conta fictícia não tem CNPJ cadastrado. O usuário autorizou identificar pelo ID da Conta Azul e confirmou as duas chaves no Preview. O inventário inicial as encontrou no destino Production do projeto isolado; o usuário corrigiu, e as duas passaram a aparecer como Secret somente no Preview, sem leitura dos valores.
+- O consentimento inicial retorna somente o ID da empresa e não persiste conexões/tokens nem consulta cadastros. O segundo consentimento, após fixar o ID confirmado, recusa um ID diferente antes de qualquer persistência ou consulta. A rota financeira continua inexistente.
+- Migração local `20261227012258` aplicada no Comercial INEPAD com versão remota `20261227012729`, somente em `comprova_homologacao`. Operador, permissões vizinhas, buckets e lista da Data API verificados. OAuth continua desconectado.
+- Testes locais: 6/6 PostgreSQL, 11/11 Node, build Next e diff limpo. Preview protegido `dpl_ANpgoucgVFoFawVaMMoaeKjTfPPc` confirmado READY/staging. Nenhum pedido real ao ERP, envio de lançamentos, push ao GitHub ou deploy do COMPROVA de produção.
+
+## 2026-12-26 22:44 -03:00 — Office 365 preparado exclusivamente para homologação
+
+- Confirmada a identidade corporativa já vinculada ao Azure e constatado que a URL de retorno do Preview não está na lista compartilhada. Nenhuma senha foi redefinida, o operador de homologação ainda é o anterior e OAuth do ERP segue desconectado.
+- Código local do Preview usa o Azure existente, retorno exato, verificação PKCE e sessão em memória. Testes: 16/16 Node, build Next e diff check. O endereço de teste foi reservado na Vercel e verificado no projeto protegido, sobre o staging prévio. O deploy de produção não mudou.
+- **Pendente:** liberação específica da URL de retorno no Auth compartilhado, ativação só no Preview, troca do operador HML e teste pelo usuário. Não alterar senhas, Site URL, provedor Azure, outros endereços, produção ou envio de lançamentos.
+
+## 2026-12-26 22:49 -03:00 — Preview Office 365 publicado
+
+- A inclusão exata do retorno no Supabase foi confirmada pelo usuário; não foi feita nova alteração no painel de Auth. Após 16/16 testes locais e verificação do pacote, configuradas apenas as variáveis do Preview e publicado o staging `dpl_3B6AKxygyKDSiyWi8wk6v4qpJWLh`, verificado READY com proteção Vercel mantida.
+- O endereço fixo de teste aponta para esse staging. No schema `comprova_homologacao` foi alterada apenas a associação do operador, comprovadamente única e vinculada à conta corporativa já existente no Azure. Nenhum dado de Auth, senha ou outro schema foi alterado.
+- O alias de produção manteve o mesmo deployment e revisão `e6c8b72`. ERP DEV desconectado, sem envio ou vínculos; falta o usuário fazer login e identificar a empresa fictícia. Nenhuma credencial foi exibida e não houve push.
+
+## 2026-12-27 22:35 -03:00 — ID do ERP DEV fixado no Preview
+
+- Operador informou o ID exibido na identificação. A configuração `HML_CA_TEST_COMPANY_ID` foi criada de forma privativa apenas no Preview, sem registrar o valor no repositório.
+- Testes locais 16/16; staging `dpl_EerpizcS1DynSLFGqKDhZh6KsAgn` READY, com os 11 arquivos-fonte idênticos aos do Preview Office anterior. Confirmados alias de teste e proteção do projeto. Alias de produção, deployment e revisão `e6c8b72` não mudaram.
+- O banco verificou ERP desconectado, sem tokens ou vínculos, e operador corporativo único. Nenhuma alteração no banco, push ou envio. Falta consentimento final e teste de consulta pelo usuário.
+
+## 2026-12-27 23:04 -03:00 — Paginação dos cadastros DEV corrigida só no Preview
+
+- Operador confirmou autorização e mostrou o erro do antigo limite de dez páginas. O banco confirmou a empresa DEV já conectada, sem catálogo completo nem vínculos. A lista que excedeu o corte ainda não foi confirmada pela consulta real.
+- Política, rota e tela isoladas consultam cada lista até validar o fim, mostram contagens e listas que passaram de dez páginas e informam lista/página em falhas. Limites de duração, tamanho, total inconsistente, duplicidade e restrição de frequência abortam sem gravar listas parciais. A gravação atômica ocorre uma única vez, após as quatro listas completas.
+- Migração local `20261228015730` aplicada como `20261228020224` apenas para a renovação de bloqueio em `comprova_homologacao`. Permissões de schemas vizinhos, Data API, buckets e estado da conexão iguais; sem grants anônimos, de service role ou login direto.
+- QA: 32/32 testes Node (incluindo 11 páginas e falha na última lista), 4/4 PostgreSQL descartável, build standalone e diff check. O deploy de teste `dpl_Fv5g3TGSawL6PtcgUwDKWTsdLeL4` ficou READY/staging, com 11 fontes idênticas ao pacote local, confirmação do alias e proteção Vercel mantida. Produção permaneceu em `e6c8b72`.
+- Sem requisição autenticada ao ERP nesta etapa, envio ou push. DNS do GitHub indisponível. Próximo passo é o operador repetir **Consultar cadastros** no Preview para verificar as listas DEV e depois testar os vínculos.
+
+## 2026-12-28 07:38 -03:00 — Catálogo e vínculos confirmados no Preview
+
+- O teste do operador completou as quatro listas; Fornecedores ultrapassou o corte antigo com 15 páginas. Consulta em leitura ao schema de homologação confirmou o catálogo integral e os vínculos de conta pagadora, categoria, projeto e fornecedor.
+- O vínculo de categoria usa o nome sem o sufixo “- TESTE”; o catálogo consultado não contém a variante exata. Nenhum cadastro, vínculo ou configuração foi modificado pela verificação.
+- Próximo passo: preparar a validação da prévia de conta em aberto com dados fictícios. Nenhum envio, deploy, migração, mudança em produção ou push nesta verificação.
+
+## 2026-12-28 07:44 -03:00 — Simulação de uma conta em aberto publicada apenas no Preview
+
+- Novo módulo de simulação, seção e estilos no app isolado. O botão lê exclusivamente o estado salvo do Preview, ignora seleções não salvas e bloqueia a simulação se algum dos quatro vínculos deixar de existir no catálogo. Não cria relatório, título, pagamento, fila ou nova ação de backend.
+- Relatório fictício `HML-0001` para conferir fornecedor, conta, categoria e centro de custo, com competência no dia da aprovação final em Brasília e sete dias corridos até o vencimento, inclusive na virada do ano.
+- QA: 36/36 testes Node do Preview, 8/8 do piloto, 1/1 Chromium móvel com rede externa bloqueada e build Next standalone, além de `git diff --check`. O teste de navegador cobriu uma única leitura por clique, saldo integral, seleção não salva, vínculo ausente e nenhuma escrita. Uso da sessão real do operador ainda não foi testado nessa publicação.
+- `dpl_8JmYdSqqhLw6JQtEw25tCFA1x64J` READY/staging, 12 fontes conferidas e alias apontando somente ao projeto protegido. Deployment e revisão de produção iguais antes/depois; conexão, catálogo e quatro vínculos intactos. Sem migração, mudanças de variáveis, chamadas ao Conta Azul ou push. GitHub indisponível por DNS.
+
+## 2026-12-28 07:56 -03:00 — Operador verificou a prévia no Preview publicado
+
+- A captura do operador mostrou o relatório fictício em aberto com os quatro vínculos, competência na aprovação final em Brasília, vencimento sete dias corridos depois e valor integral em aberto. A tela confirma que a operação foi uma simulação.
+- Não foi realizado teste de criação de título no ERP. Mantidos envio automático desativado e produção fora de escopo. Apenas checkpoint, status e histórico foram atualizados localmente.
+
+## 2026-12-28 14:02 -03:00 — Título manual fictício em aberto confirmado na Conta Azul DEV
+
+- Destino: sessão com usuário temporário confirmada pelo operador; interface do ERP em período de teste, com cadastros DEV já existentes. A lista de Contas a pagar começou vazia. Não houve mudança no Preview ou na produção.
+- O formulário inicialmente recusou dois salvamentos com erro genérico. Conferida a ausência de registro entre tentativas. A entrada direta pelo teclado ativou o recálculo do valor da parcela e o formulário foi salvo com Pago, Agendado e repetição desligados.
+- Reconciliação em lista recarregada: uma única linha `HML-0001` em janeiro de 2027, status **Em Aberto**, R$ 16,06 total e em aberto, R$ 0,00 pagos. Vencimento 07/01/2027. Não houve baixa, agendamento ou envio da integração.
+- O teste foi manual e evidenciou divergência entre os cadastros DEV e os que constam no Preview. A escrita pela API fica pendente de confirmação e alinhamento da empresa autorizada; não reutilizar essa referência em novo envio. Documentação local, sem push.
+
+## 2026-12-28 14:11 -03:00 — Conexão divergente isolada; Preview preparado para identificar o ERP DEV
+
+- Verificação inicial confirmou que nenhum dos quatro alvos do ERP temporário aparecia no catálogo do Preview. Removida a sessão antiga ociosa e seu catálogo do único registro de `comprova_homologacao`, com proteção de revisão. Os vínculos antigos ficaram preservados e inacessíveis à consulta do Preview.
+- A nova política ignora a configuração legada e só aceita o identificador em `HML_CA_VERIFIED_DEV_COMPANY_ID`. Sem ele, devolve o ID após consentimento sem gravar tokens nem ler cadastros. A tentativa de edição de metadado da chave antiga foi recusada e o inventário confirmou nenhuma alteração de variáveis. Não houve DDL nem revogação de acesso no provedor.
+- 37/37 testes Node, 4/4 PostgreSQL descartável, build Next e diff check passaram. `dpl_FYXgUhQ3jRa1Yz9LZKavyHhG46A3` READY/staging, 12 fontes verificadas, alias e proteção confirmados. Produção permanece na mesma revisão e deployment. Sem chamada ao ERP, lançamento, alteração do título existente ou push.
+- Pendente identificação OAuth com usuário temporário; depois fixar o novo ID, conectar e conferir os quatro cadastros antes de substituir vínculos. Manter envio automático desligado.
+
+## 2026-12-28 14:17 -03:00 — Identificador do ERP temporário fixado só no Preview
+
+- O operador informou apenas o identificador retornado pela identificação OAuth. Adicionado `HML_CA_VERIFIED_DEV_COMPANY_ID` em Preview no projeto isolado; sem registrar seu valor ou ler segredos. Inventário por metadados confirmou as demais variáveis intactas.
+- 4/4 testes de configuração e isolamento passaram. Publicação `dpl_4kqDDQ4XLrSycTdpvQS3M7zVS2aQ` READY/staging, 12 fontes iguais ao Preview de identificação. Alias protegido confirmado no staging; produção no mesmo deployment e revisão.
+- Homologação segue desconectada e sem catálogo, sem escrita no banco, no ERP ou envio nesta etapa. Falta consentimento final e verificação dos quatro vínculos. `HML-0001` não foi alterado ou recriado. Sem push; sincronização pendente.
+
+## 2026-12-29 10:01 -03:00 — Catálogo DEV confirmado e quatro vínculos salvos
+
+- Após consentimento e consulta do operador, o banco de homologação confirmou a empresa temporária fixada e correspondência única para conta pagadora, categoria, centro de custo e fornecedor. Não foram consultadas credenciais ou linhas de outros cadastros.
+- O formulário do Preview salvou os quatro vínculos juntos. A verificação em leitura após o salvamento confirmou os quatro persistidos e a mesma revisão do catálogo. Não houve deploy, mudança em produção, escrita no ERP nem ativação de envio. `HML-0001` ficou intacto.
+- Próximo passo é preparar uma consulta em leitura pela integração para reconciliar `HML-0001`. Não testar criação de título sem autorização separada. Documentação local, sem push.
+
+## 2026-12-29 10:08 -03:00 — Consulta somente leitura do HML-0001 publicada no Preview
+
+- Adicionada consulta explícita à referência fixa no app de homologação. Confere OAuth, empresa e vínculos DEV antes de chamar GET financeiro. Verifica paginação e integridade dos valores, recusa duplicidade e devolve somente campos do título, sem IDs do ERP.
+- Passaram 49 testes locais e um teste direcionado de renovação, build Next e diff check; proteção contra empresa diferente, resultado incompleto, consulta arbitrária e escrita financeira exercitada em fixtures.
+- `dpl_8swdDtYiVhitD3KrJ7YANwgwkCEa` READY/staging, 13 fontes conferidas, alias de Preview atualizado. Ambiente de produção, configurações e vínculos intocados; nenhuma gravação financeira ou push. Validação autenticada em aberto.
+
+## 2026-12-29 10:10 -03:00 — HML-0001 reconciliado em leitura via API da Conta Azul DEV
+
+- No Preview autenticado, o botão de consulta de título existente encontrou uma única parcela em aberto. Retorno do ERP: total e saldo R$ 16,06, pago R$ 0,00, competência 31/12/2026 e vencimento 07/01/2027. A evidência veio da integração, não da simulação nem da tela manual.
+- Checagem após a consulta confirmou renovação do acesso OAuth sem alteração de catálogo ou vínculos. Produção mantém deployment e revisão; não houve recriação, baixa, agendamento, ativação do envio ou push.
+
+## 2026-12-29 10:20 -03:00 — HML-0002 enviado exatamente uma vez via Preview
+
+- Escopo explicitamente autorizado: criar um único título fictício na conta temporária, sem alterar HML-0001, pagar, ativar envio automático ou alterar produção. Local/Windows, base `codex/continuity=774f264`; somente exemplos de homologação, pacote, lista de continuidade e documentação desta microetapa.
+- A ação manual exige operador autorizado, projeto/alias Preview, identidade DEV verificada e os quatro vínculos fictícios salvos. Consulta a referência antes de criar, consome a revisão esperada em operação atômica preservando os valores dos vínculos, consulta novamente antes da única requisição de escrita e reconcilia por leitura após a tentativa. Sem reenvio em resposta ambígua. A autorização da revisão tinha prazo e foi desativada ao concluir.
+- 63 testes Node e browser sintético passaram, incluindo ausência, duplicidade, clique duplo, falha/resultado incerto e compatibilidade da leitura de HML-0001. PostgreSQL descartável não executado por dependência local ausente; sem migração. `dpl_5QQGnZeSCfP4WaxLj71n5rP3VfQB` READY/staging, 15 arquivos conferidos e alias protegido.
+- O Preview autenticado consultou HML-0002 e não encontrou registro no período. A ação manual foi executada uma vez e a integração confirmou recibo de criação e uma única parcela **Em aberto**: R$ 16,06 total/saldo, R$ 0,00 pagos, competência 31/12/2026, vencimento 07/01/2027. Consulta do banco confirmou revisão consumida, o mesmo catálogo e os quatro vínculos preservados. HML-0001 não foi alterado; produção no mesmo deployment; sem baixa, agendamento ou envio automático.
+- Sincronização pendente: GitHub sem DNS, trabalho registrado localmente, sem commit/push. Não rearmar nem repetir este título. Eventual teste do fluxo automático é uma tarefa separada.
+
+## 2026-12-29 15:24 -03:00 — priorização da etapa final de produção
+
+- Pedido mais recente substituiu o teste HML-0003 pela programação final. Nenhum relatório HML-0003 foi aprovado no Preview nem enviado ao ERP. A aprovação final no código versionado só insere um registro por relatório na fila; ainda não existe processamento conectado ao ERP.
+- Novo `lib/conta-azul-payable-dispatch.ts` reutiliza o planejador, compara os dados da aprovação e as datas com a fila, exige verificação da empresa e corte de ativação, exige uma reserva persistente antes de qualquer envio e faz consulta antes e depois sem repetir escrita incerta. As implementações dos adaptadores de reserva/ERP e o agendamento permanecem pendentes. Nenhum arquivo de homologação alterado nesta etapa.
+- 12 testes direcionados passaram; checagem TypeScript estrita do novo módulo e `git diff --check` passaram. Sem build completo, migração, execução do ERP ou deploy. Metadados Vercel não listam variáveis da Conta Azul no projeto de produção. O conector GitHub confirmou `main=e6c8b72`, que corresponde ao deployment ativo, e `codex/continuity=774f264`; git local não resolveu o DNS. A documentação e o código desta etapa ainda não foram publicados no GitHub.
+
+## 2026-12-29 15:46 -03:00 — verificação da configuração inicial de produção
+
+- Três variáveis da Conta Azul verificadas por metadados, somente Production, sem ler valores. O deployment ativo continua em `e6c8b72`, com novo ID `dpl_GgUR9RZAX6xiUFU6x9bweWqEnBNz`. Rotas OAuth existem nessa revisão; as configurações de acesso do servidor ao banco e criptografia não aparecem na listagem do projeto.
+- Inventário em leitura detectou ausência das tabelas de OAuth, vínculos e fila no schema `comprova`. Pré-requisitos de cadastros presentes, sem reportar CNPJ ou dados pessoais. As três migrations de conexão/vínculos e acesso restrito ao CNPJ são a etapa proposta; a fila fica fora dessa autorização. Testes locais PostgreSQL descartável da conexão e dos vínculos 2/2 passaram.
+- Nenhum DDL, deployment, autorização OAuth ou lançamento executado. GitHub confirmou a mesma branch de continuidade; publicação da documentação segue pendente por DNS local.
+
+## 2026-12-29 15:50 -03:00 — conexão e vínculos aplicados no banco de produção
+
+- Autorização explícita limitada ao schema `comprova`. O pacote de `20261216160058`, `20261222165207` e `20261222183302` foi aplicado como uma única operação atômica registrada em `20261229185002`. O pacote exato passou em PostgreSQL descartável com rollback forçado e proteção de reexecução. Sem fila de aprovação, alterações em credenciais, registros do ERP ou deployment.
+- No alvo: tabelas com RLS e acesso de cliente comum bloqueado, função de vínculos somente para o servidor, acesso de leitura aos campos necessários sem conceder atualização da empresa. Tabelas novas vazias, cadastros e contagens preservados; catálogo/ACL dos schemas protegidos sem diferenças. Reversão futura exigiria autorização e inspeção de dependências antes de remover exclusivamente as estruturas/grants introduzidos.
+- Produção continua com as três variáveis OAuth da Conta Azul, sem as duas configurações privadas exigidas para acessar o banco e guardar os tokens. A conexão real permanece pendente de configuração do servidor e redeploy. O envio permanece desligado. Documentação local, sem push.
+
+## 2026-12-29 15:58 -03:00 — segredos do servidor confirmados em Production
+
+- Operador salvou as duas variáveis restantes. Listagem por metadados confirmou as cinco somente em Production e com tipo secreto. O deploy ativo `dpl_GgUR9RZAX6xiUFU6x9bweWqEnBNz` tem o código `e6c8b72` e foi criado antes das duas últimas variáveis. Nenhum valor de chave foi lido ou registrado.
+- GitHub confirmou `codex/continuity=774f264`. Nenhum redeploy, OAuth, baixa ou envio executado nesta etapa. Próximo passo, quando autorizado: redeploy da mesma versão de produção; confirmação da conexão e consulta aos cadastros sem lançar contas a pagar.
+
+## 2026-12-29 16:01 -03:00 — mesma versão republicada; painel antigo ainda bloqueia conexão
+
+- Escopo autorizado: republicar a mesma versão, sem modificação de código, pagamento ou envio automático. Antes de disparar uma publicação, a Vercel já mostrou o domínio ativo em `dpl_8fX85jJhaGMTdfdts5JsrGAFr64y` READY, origem redeploy, mesmo SHA `e6c8b72` e criado depois da última variável. Não recriamos esse deploy nem aplicamos migrações. Página inicial HTTP 200; status sem sessão HTTP 401; consulta das rotas não mostrou erros de execução desde a publicação. A API não retornou árvore do deployment; SHA confirmado nos metadados e GitHub.
+- Inspeção da revisão igual à publicada mostra painel Conta Azul informativo e sem botão, com rotas legadas que usam `integration_connections`. A comparação com `codex/continuity=774f264` identificou interface e API de catálogo por empresa como mudanças ainda não publicadas. Assim, não instruímos a autorização do OAuth na configuração antiga.
+- Pendente autorizar a publicação isolada do modo de conexão e consulta/vínculos. Não habilitar fila ou emissão de contas a pagar no ERP. Documentação local, sem push.
+
+## 2026-12-29 — conexão e consulta da Conta Azul publicadas em produção
+
+- Autorização específica para tela/rotas da conexão e consulta no projeto principal, sem envio automático, contas a pagar ou baixa. A revisão-base ativa `e6c8b72` e `774f264` de continuidade foram comparadas; o pacote de runtime reaproveitou a base equivalente dessa revisão e restringiu os recortes à interface e rotas dessa integração. A edição de vínculos ficou de fora. A antiga rota de exportação foi mantida bloqueada, sem operação financeira. Não houve alteração em GitHub, variáveis, Supabase ou Conta Azul.
+- Compilação original local bloqueada pelo DNS das fontes. Com fontes simuladas e configurações fictícias (não incluídas no deploy), o build Next/TypeScript passou; verificações locais de OAuth, CNPJ, catálogo e recusa de endpoint financeiro passaram. Manifesto SHA-256 `4ed918bd1ddd0a79d1e2d74e5c3cb02bae817a8058041efe216c8785e5454518`; os 92 caminhos e hashes coincidem com o pacote da Vercel.
+- Produção `dpl_6LsgUmhN7z9B3LoxCaYfPf2ULzyB` READY, domínio oficial confirmado. HTTP 200 início e configurações, 401 sem sessão no status, 405 GET do catálogo e 404 da API de edição de vínculos. Retorno OAuth sem estado chegou a Configurações sem iniciar consentimento; as rotas checadas não registraram erros no período. Próxima ação é o administrador conectar a empresa e consultar seus cadastros; não considerar conexão validada ainda. Nenhum lançamento, baixa ou envio automático.
+
+## 2026-12-29 — edição de vínculos do Conta Azul publicada em produção
+
+- Operador conectou a empresa real e consultou os cadastros. Como autorizado, apenas cinco fontes da revisão limpa `774f264` mudaram no runtime: painel e estilos, editor, validador e API GET/PUT de vínculos. Exportação bloqueada permaneceu idêntica. Concessões do banco e variáveis não mudaram.
+- Quatro testes de validação de dados/permissões e banco descartável passaram; build Next/TypeScript local com fixtures e build remoto também passaram. Produção `dpl_91f6HvqS59LmwbeStfH318HDJpPq` READY; 96 hashes de fontes confirmados, manifesto SHA-256 `e04b5d4a1276011aae7bff135a12cb938e3cbada4955d4011b6b3f92b9a73835`; alias oficial, HTTP 200 em Configurações e HTTP 401 sem sessão em vínculos. Nenhum erro nas rotas consultadas.
+- O catálogo e o horário da consulta permaneceram idênticos, sem gravação de vínculos no teste real. Nenhuma conta a pagar, baixa, migração, chamada de envio, mudança de credenciais ou habilitação da fila. Operador deve escolher e salvar os vínculos. Documentação local, sem push.
+
+## 2026-12-29 16:45 -03:00 — conta pagadora e beneficiário definidos
+
+- Usuário definiu **Itaú - conta corrente** como conta financeira padrão única e o solicitante do reembolso como fornecedor. Consulta em leitura confirmou uma correspondência para a conta e uma para a categoria **Reembolso de projetos** no catálogo da empresa conectada. Conta padrão não estava salva, fila ausente. Nenhum registro do ERP ou do banco foi modificado.
+- Regra de competência revisada para mês do envio (interpretação do exemplo: dia 01); vencimento segue sete dias corridos após aprovação. Um lançamento em aberto por relatório aprovado reembolsável, categoria fixa e descrição `Número/Nome/Centro de custo/`. A resolução do cadastro do solicitante deve ser inequívoca; sem vínculo de categoria por tipo de despesa ou fornecedor arbitrário. Pendente ajuste da automação com testes e confirmação antes de habilitar.
+
+## 2026-12-29 16:57 -03:00 — envio automático implementado localmente, desativado
+
+- Usuário autorizou programação sem ativação ou baixa. Confirmada em leitura a conta Itaú salva e a ausência da fila em produção. A rotina local processa somente aprovação final elegível após o corte. Valida vínculo do solicitante, conta fixa, categoria fixa e rateio, calcula competência no mês do envio e prazo pela aprovação, e monta uma parcela sem instrução de pagamento.
+- Arquivos: abstração e worker `lib/conta-azul-reimbursement*.ts`, rota interna autenticada, migration local `20261229195130`, testes, inventário de continuidade, modelo de variáveis e guia. A tentativa persistente bloqueia concorrência e reenvio após resposta perdida; reconciliação é somente leitura. Não foi alterada a rota antiga nem configurado agendamento.
+- Base Local/Windows `codex/continuity=774f264` confirmada via conector do GitHub, sincronização pendente. 27 testes direcionados e regressões passaram, incluindo PostgreSQL descartável e a transição de aprovação final; TypeScript e diff check passaram. Sem teste real de escrita, migração remota, alteração de env ou deploy. Próxima etapa: validação de ponta a ponta isolada e autorização separada para qualquer publicação/ativação.
+
+## 2026-12-29 20:42 -03:00 — aprovação até título em aberto validada em isolamento
+
+- Retomada Local/Windows em clone isolado de `codex/continuity=774f264`, sem tocar na árvore de outro projeto. Acrescentado teste integrado em `tests/conta-azul-reimbursement.postgres.mjs`: rota interna real, gatilho de aprovação final, reserva em PostgreSQL descartável e API Conta Azul simulada. Envio bloqueado sem configuração, com credencial inválida, antes da aprovação e com empresa incorreta.
+- A aprovação final gerou exatamente um título simulado para o solicitante, com Itaú, categoria fixa, competência no mês do envio, vencimento em sete dias e sem instrução de baixa. Perda simulada da resposta não gerou outro POST; releitura confirmou a parcela em aberto. Passaram 16/16 testes na primeira rodada e 24/24 ao incluir piloto e fila; `git diff --check` passou.
+- Nenhum ERP verdadeiro foi chamado, nenhuma migração ou implantação remota foi executada e o envio automático continua desativado. Próxima etapa, com autorização específica: validar o fluxo em conta temporária do Conta Azul, com um relatório fictício novo, sem alterar a produção.
