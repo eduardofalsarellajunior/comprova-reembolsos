@@ -83,6 +83,7 @@
     "app/api/internal/approval-emails/route.ts",
     "app/api/internal/conta-azul-reembolsos/route.ts",
     "app/api/approvals/[id]/decision/route.ts",
+    "app/api/reports/[id]/submit/route.ts",
     "scripts/converter-equipe-xls.py",
     "scripts/sync-continuity.ps1",
     "scripts/continuity-files.json",

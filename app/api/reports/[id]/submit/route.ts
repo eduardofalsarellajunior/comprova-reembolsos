@@ -11,6 +11,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (authError || !auth.user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
   const { id } = await context.params;
   const { data, error } = await supabase.rpc("submit_report", { p_report_id: id });
-  if (error) return NextResponse.json({ error: error.message }, { status: 409 });
+  if (error) return NextResponse.json({ error: error.message.replace("Membros de equipe", "Responsáveis por aprovação") }, { status: 409 });
   return NextResponse.json(data);
 }
