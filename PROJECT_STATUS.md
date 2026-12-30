@@ -4,6 +4,8 @@
 
 **Conta Azul — regra final de lançamento:** o fornecedor será o solicitante do reembolso; a conta financeira será sempre **Itaú - conta corrente**, e a categoria fixa **Reembolso de projetos**. Um título em aberto por relatório aprovado, vencimento em sete dias corridos após a aprovação e competência no mês do envio, substituindo a regra anterior de competência na aprovação. Decisão registrada, não ativada.
 
+**Conta Azul — processador publicado, envio bloqueado:** `dpl_EfbYWSwcXRx9ze5jrxGFJgHc8PT4` ativo. Conta Itaú e categoria fixa conferidas, mas nenhum vínculo de projeto/solicitante estava salvo. A tela orienta o administrador. Banco e variáveis não alterados: sem fila aplicada, agendamento, marco de ativação, lançamento ou baixa. A próxima liberação depende dos vínculos e do acionamento com corte confirmado.
+
 **Conta Azul — processamento automático preparado e testado localmente (29/12/2026):** conta Itaú salva e confirmada em leitura. A rota interna, a aprovação final no PostgreSQL descartável e a criação única seguida de reconciliação foram validadas com API Conta Azul simulada, sem ERP real. A fila/reserva ainda não existem em produção; nenhum agendamento, deployment, chamada real de criação ou baixa nesta etapa.
 
 **Conta Azul — aprovação final homologada:** no Preview protegido, a aprovação única do relatório fictício HML-0003 no PostgreSQL descartável gerou um único título confirmado por recibo e consulta no ERP de teste: R$ 16,06 em aberto, R$ 0,00 pagos, vencimento 05/01/2027 (sete dias corridos após aprovação em 29/12/2026). A autorização foi consumida, sem baixa, sem envio automático ou alterações em produção.

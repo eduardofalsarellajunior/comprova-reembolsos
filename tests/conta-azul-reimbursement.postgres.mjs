@@ -59,12 +59,17 @@ test("final approval creates one eligible item; private durable attempt cannot b
     assert.equal(jobs.rows.length,1);
     assert.equal(jobs.rows[0].requester_id,owner);
     assert.equal(Number(jobs.rows[0].amount_cents),1607);
+    const oldJobs=await db.query("select * from comprova.conta_azul_payable_work($1,$2::timestamptz+interval '1 millisecond','123',1)",
+      [company,jobs.rows[0].approved_at]);
+    assert.equal(oldJobs.rows.length,0, "a aprovação anterior ao corte nunca entra no processamento");
     const reserve=`select comprova.reserve_conta_azul_payable($1,$2,'123',$3,$4,now()-interval '1 day',
       date_trunc('month',now() at time zone 'America/Sao_Paulo')::date,date_trunc('second',now()),date_trunc('second',now()))`;
     // Allow independent statement times but pin the exact source revisions.
     const ct=await value("select catalog_at from comprova.conta_azul_company_connections");
     const sql=reserve.replace("date_trunc('second',now()),date_trunc('second',now())","$5,$5");
     const args=[report,company,approval,jobs.rows[0].approved_at,ct];
+    assert.equal(await value(sql.replace("now()-interval '1 day'","$4::timestamptz+interval '1 millisecond'"),args),false,
+      "a reserva também recusa a aprovação anterior ao corte");
     assert.equal(await value(sql,args),true);
     assert.equal(await value(sql,args),false);
     assert.equal(await value("select count(*)::int from comprova.conta_azul_payable_attempts"),1);

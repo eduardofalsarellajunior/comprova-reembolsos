@@ -47,7 +47,15 @@ function ConnectedMappings({ companyId }: { companyId: string }) {
     <button type="button" className="settingsButton" onClick={() => { setError(""); setAttempt((current) => current + 1); }}>Tentar carregar vínculos novamente</button>
   </div>;
   if (!snapshot) return <p role="status">Carregando vínculos do Conta Azul…</p>;
-  return <ContaAzulMappingForm catalog={snapshot.catalog} snapshot={snapshot} onSave={save} />;
+  const hasProjects = Object.keys(snapshot.projects).length > 0;
+  const hasSuppliers = Object.keys(snapshot.suppliers).length > 0;
+  return <>
+    {(!hasProjects || !hasSuppliers) && <p role="status">
+      Para liberar o envio automático, vincule cada projeto ao centro de custo correspondente
+      e cada solicitante ao seu próprio cadastro de fornecedor no Conta Azul. Salvar não cria títulos.
+    </p>}
+    <ContaAzulMappingForm catalog={snapshot.catalog} snapshot={snapshot} onSave={save} />
+  </>;
 }
 
 export default function ContaAzulSettings({ companyId }: { companyId: string }) {
