@@ -248,7 +248,37 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     // Activate only the new schema definitions in disposable PostgreSQL. The
     // older reports remain untouched, including those with no ERP cost center.
     for (const file of ["20261216160058_comprova_conta_azul_read_only_pilot.sql","20261222165207_comprova_conta_azul_mappings.sql",
-      "20261229195130_comprova_conta_azul_payable_dispatch_guard.sql","20261230142505_comprova_conta_azul_report_routing.sql"]) await migration(file);
+      "20261229195130_comprova_conta_azul_payable_dispatch_guard.sql","20261230142505_comprova_conta_azul_report_routing.sql",
+      "20261230203608_comprova_required_reimbursement_approvers.sql"]) await migration(file);
+    const newEmail = "new-member@example.test";
+    const foreignApprover = await val("select id from comprova.company_members where company_id=$1",foreignCompany);
+    await as(employee);
+    await assert.rejects(val("select comprova.invite_company_member($1,$2,'employee',$3::uuid[])",company,newEmail,[approver]),/administradores/);
+    await as(admin);
+    await assert.rejects(val("select comprova.invite_company_member_internal($1,$2,'employee')",company,newEmail),/permission denied/);
+    await assert.rejects(val("select comprova.invite_company_member($1,$2,'employee')",company,newEmail),/pelo menos um/);
+    await assert.rejects(val("select comprova.invite_company_member($1,$2,'employee',$3::uuid[])",company,newEmail,[foreignApprover]),/aprovadores ativos/);
+    await assert.rejects(val("select comprova.invite_company_member($1,$2,'employee',$3::uuid[])",company,newEmail,[member]),/aprovadores ativos/);
+    assert.equal(await val("select count(*)::int from comprova.company_members where email=$1",newEmail),0);
+    const newMember = await val("select comprova.invite_company_member($1,$2,'employee',$3::uuid[])",company,newEmail,[approver,ownerMember]);
+    await assert.rejects(q("select comprova.set_member_approvers($1,$2,'{}')",company,newMember),/pelo menos um/);
+    await assert.rejects(q("select comprova.set_member_approvers($1,$2,$3::uuid[])",company,ownerMember,[ownerMember]),/vínculos/);
+    const pendingMember = await val("select comprova.invite_company_member($1,'pending@example.test','approver',$2::uuid[])",company,[ownerMember]);
+    await assert.rejects(q("select comprova.set_member_approvers($1,$2,$3::uuid[])",company,newMember,[pendingMember]),/já acessaram/);
+    assert.deepEqual((await q("select approver_member_id from comprova.member_approvers where requester_member_id=$1 order by position",newMember))
+      .rows.map(x=>x.approver_member_id),[approver,ownerMember]);
+    const csv = JSON.stringify([{email:"csv-new@example.test",full_name:"Pessoa de Teste",role:"employee"},
+      {email:"owner@example.test",full_name:"Solicitante de Teste",role:"employee"}]);
+    assert.equal((await val("select comprova.import_company_members($1,$2,false)",company,csv)).newMembers,1);
+    await assert.rejects(val("select comprova.import_company_members($1,$2,true)",company,csv),/pelo menos um/);
+    assert.equal(await val("select count(*)::int from comprova.company_members where email='csv-new@example.test'"),0);
+    assert.equal((await val("select comprova.import_company_members($1,$2,true,false,$3::uuid[])",company,csv,[ownerMember])).newMembers,1);
+    assert.equal(await val(`select a.approver_member_id from comprova.member_approvers a join comprova.company_members m
+      on m.id=a.requester_member_id and m.company_id=a.company_id where m.email='csv-new@example.test'`),ownerMember);
+    assert.deepEqual((await q("select approver_member_id from comprova.member_approvers where requester_member_id=$1 order by position",member))
+      .rows.map(x=>x.approver_member_id),[approver,ownerMember],"import does not alter existing assignments");
+    await assert.rejects(q("select comprova.set_member_approvers($1,$2,$3::uuid[],'{}')",company,ownerMember,[approver]),/último aprovador/);
+    await db.exec("reset role");
     const centers = ["00000000-0000-4000-8000-000000000092","00000000-0000-4000-8000-000000000093"];
     await q(`insert into comprova.conta_azul_company_connections(company_id,status,external_company_id,
       access_token_ciphertext,refresh_token_ciphertext,token_expires_at,catalog,catalog_at)
@@ -272,7 +302,24 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await db.exec("reset role");
     await q("update comprova.conta_azul_company_connections set status='connected' where company_id=$1",company);
     await as(employee);
-    assert.equal((await val("select comprova.submit_report($1)",routed)).status,"submitted");
+    const routing = await val("select comprova.submit_report($1)",routed);
+    assert.equal(routing.status,"submitted");
+    await as(admin);
+    // Changes apply to new reports only, not the current approval.
+    await q("select comprova.set_member_approvers($1,$2,$3::uuid[])",company,member,[ownerMember]);
+    await as(reviewer);
+    assert.equal((await val("select comprova.decide_report($1,'approve','',1,1)",routing.approval_id)).status,"submitted");
+    await db.exec("reset role");
+    assert.equal(await val("select count(*)::int from comprova.conta_azul_payable_outbox where report_id=$1",routed),0);
+    await q("insert into comprova.conta_azul_company_mappings(company_id,external_company_id,financial_account_id) values($1,'123',$2)",company,centers[0]);
+    await as(admin);
+    assert.equal((await val("select comprova.decide_report($1,'approve','',1,2)",routing.approval_id)).status,"approved");
+    await as(null,"service_role");
+    const targetedJob = async (target, cutoff = "2000-01-01T00:00:00Z") =>
+      (await q("select report_id,(due_date-(approved_at at time zone 'America/Sao_Paulo')::date) as days from comprova.conta_azul_payable_work($1,$2,'123',1,$3)",company,cutoff,target)).rows;
+    assert.deepEqual(await targetedJob(routed),[{report_id:routed,days:7}]);
+    assert.deepEqual(await targetedJob(report),[]);
+    assert.deepEqual(await targetedJob(routed,"2999-01-01T00:00:00Z"),[]);
   } finally { await db.close(); }
 });
 

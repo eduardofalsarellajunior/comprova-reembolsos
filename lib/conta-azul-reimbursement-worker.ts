@@ -34,7 +34,7 @@ async function createOpenTitle(token: string, draft: ReimbursementDraft) {
   await r.body?.cancel().catch(() => {});
 }
 
-export async function consumeOneApprovedReimbursement(gate: { companyId: string; after: string }) {
+export async function consumeOneApprovedReimbursement(gate: { companyId: string; after: string; reportId?: string }) {
   const started = Date.now();
   const admin = createAdminSupabase();
   if (!admin) return "not_configured";
@@ -56,6 +56,7 @@ export async function consumeOneApprovedReimbursement(gate: { companyId: string;
     if (Date.parse(connection.retry_after ?? "") > Date.now()) return "provider_cooldown";
     const { data, error } = await admin.rpc("conta_azul_payable_work", {
       p_company: gate.companyId, p_after: gate.after, p_erp: erp, p_limit: 1,
+      ...(gate.reportId ? { p_report: gate.reportId } : {}),
     });
     if (error) return "queue_unavailable";
     const work = (data as ReimbursementWork[] | null)?.[0];

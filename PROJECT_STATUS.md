@@ -2,6 +2,8 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
+**Aprovações — alteração preparada (30/12/2026):** em Configurações → Responsáveis por aprovação, administradores gerenciam os responsáveis de cada colaborador. Novos cadastros individuais e os novos membros de um CSV exigem ao menos um responsável elegível; os cadastros anteriores continuam intactos e precisam de atribuição antes de enviar se estiverem sem responsável. Dois ou mais responsáveis aprovam em sequência; o envio congela a ordem para aquele relatório. A aplicação tenta processar somente o relatório daquela aprovação final, com fila durável e bloqueio por empresa, ambiente e corte; contingência usa a rota interna existente, sem agendamento nesta entrega. Testado com PostgreSQL descartável e ERP simulado. Sem publicação ou ativação em produção.
+
 **Conta Azul — rateio e fornecedor verificados no Preview protegido:** o caso de fornecedor ausente usa o formato vazio observado na API DEV. O aviso foi capturado com destinatário fictício, sem entrega externa; teste real de recebimento ainda depende de e-mail configurado somente no Preview. Produção sem nova implantação ou envio automático.
 
 **Conta Azul — regra em revisão de publicação (30/12/2026):** o centro de custo é selecionado por projeto ao montar o relatório. Fornecedor identificado pelo e-mail do solicitante no cadastro da equipe, sem vínculo global. Se não encontrado, o título fica pendente e a Controladoria recebe aviso quando o e-mail estiver habilitado. Código testado em isolamento; produção permanece na versão anterior com envio desligado.

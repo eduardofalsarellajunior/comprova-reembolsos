@@ -29,6 +29,58 @@ const catalog = {
 const mappings = { financial_account_id:id(6) };
 const draft = planContaAzulReimbursement(work,catalog,mappings,id(8),now);
 
+test("rota de aprovação aciona o ERP só após decisão final e usa o relatório do banco", async (t) => {
+  const origin="https://comprova-reembolsos.vercel.app";
+  const config={
+    CONTA_AZUL_AUTO_SEND_ENABLED:"true",VERCEL_ENV:"production",CONTA_AZUL_AUTO_SEND_COMPANY_ID:companyId,
+    CONTA_AZUL_REDIRECT_URI:origin+"/api/integrations/conta-azul/callback",
+    CONTA_AZUL_AUTO_SEND_AFTER:"2026-01-01T00:00:00Z",
+  };
+  const old=Object.fromEntries(Object.keys(config).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,config);
+  t.after(()=>{for(const [key,value] of Object.entries(old)) value===undefined ? delete process.env[key] : process.env[key]=value;});
+  const state={result:{status:"submitted",report_id:work.report_id}, error:null, tasks:[], sent:[], mail:[]};
+  globalThis.__inepadApprovalDispatchQa=state;
+  t.after(()=>delete globalThis.__inepadApprovalDispatchQa);
+  const mock=text=>"data:text/javascript,"+encodeURIComponent("const s=globalThis.__inepadApprovalDispatchQa; "+text);
+  const aliases={
+    "next/server":mock("export const NextResponse=Response; export const after=task=>s.tasks.push(task);"),
+    "@/lib/server-auth":mock("export const getBearerToken=()=> 'fixture'; export const createServerSupabase=()=>({auth:{getUser:async()=>({data:{user:{id:'fixture'}}})},rpc:async()=>({data:s.result,error:s.error})});"),
+    "@/lib/email-dispatch":mock("export async function dispatchConfiguredApprovalEmailQueue(id){s.mail.push(id);throw Error('mock email outage');}"),
+    "@/lib/conta-azul-reimbursement-worker":mock("export async function consumeOneApprovedReimbursement(target){s.sent.push(target);}"),
+    "@/lib/conta-azul-reimbursement":new URL("../lib/conta-azul-reimbursement.ts",import.meta.url).href,
+  };
+  const hook=registerHooks({resolve(specifier,context,next){
+    return Object.hasOwn(aliases,specifier) ? {url:aliases[specifier],shortCircuit:true} : next(specifier,context);
+  }});
+  t.after(()=>hook.deregister());
+  const {POST}=await import("../app/api/approvals/[id]/decision/route.ts");
+  const call=(host=origin)=>POST(new Request(host+"/api/approvals/fixture/decision",{
+    method:"POST",body:JSON.stringify({decision:"approve",attempt:1,step:1,report_id:id(90)}),
+  }),{params:Promise.resolve({id:work.approval_id})});
+  assert.equal((await call()).status,200);
+  assert.equal(state.tasks.length,0);
+  state.result.status="rejected";
+  assert.equal((await call()).status,200);
+  assert.equal(state.tasks.length,0);
+  state.result.status="approved";
+  assert.equal((await call()).status,200);
+  assert.equal(state.tasks.length,1);
+  assert.deepEqual(state.sent,[]);
+  await state.tasks.shift()();
+  assert.deepEqual(state.sent,[{companyId,after:config.CONTA_AZUL_AUTO_SEND_AFTER,reportId:work.report_id}]);
+  assert.deepEqual(state.mail,[work.approval_id]);
+  await call("https://example.test");
+  await state.tasks.shift()();
+  process.env.CONTA_AZUL_AUTO_SEND_ENABLED="false";
+  await call();
+  await state.tasks.shift()();
+  state.error={message:"A decisão já foi registrada."};
+  assert.equal((await call()).status,409);
+  assert.equal(state.tasks.length,0);
+  assert.equal(state.sent.length,1);
+});
+
 test("reembolso usa solicitante e Itaú, categoria fixa e rateio exato, sem baixa", () => {
   assert.equal(draft.id_fornecedor,id(8));
   assert.equal(draft.conta_financeira,id(6));

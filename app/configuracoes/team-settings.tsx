@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { api, supabase, type Member } from "@/lib/workspace-browser";
 import { isTeamEmail, profileFields, teamRoleLabel, teamRoles, type MemberProfile } from "@/lib/team-profile";
 import { MemberApprovalLinks, MemberProjectLinks } from "./project-settings";
@@ -16,6 +17,26 @@ type ImportPreview = { rows: number; newMembers: number; existingMembers: number
 type CsvPreview = { csv: string; records: { email: string; full_name: string; role: string }[]; result: ImportPreview };
 const emptyProfile = (): MemberProfile => Object.fromEntries(profileFields.map(({ key }) => [key, ""])) as MemberProfile;
 const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+type NamedMember = Member & { display_name?: string | null };
+
+function RequiredApprovers({ members, value, onChange, disabled }: {
+  members: NamedMember[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean;
+}) {
+  const eligible = members.filter((member) => member.active && member.user_id && ["admin", "approver"].includes(member.role));
+  const label = (member?: NamedMember) => member ? member.display_name || member.email : "Membro indisponível";
+  return <fieldset className={styles.fields} disabled={disabled}>
+    <legend>Responsáveis por aprovação (obrigatório)</legend>
+    <p className="muted">Adicione na ordem em que devem aprovar.</p>
+    <label>Adicionar responsável<select value="" onChange={(event) => onChange([...value, event.target.value])}>
+      <option value="" disabled>Selecione</option>
+      {eligible.filter((member) => !value.includes(member.id)).map((member) => <option key={member.id} value={member.id}>{label(member)}</option>)}
+    </select></label>
+    {value.length > 0 && <ol>{value.map((id) => <li key={id}>{label(eligible.find((member) => member.id === id))}{" "}
+      <button type="button" onClick={() => onChange(value.filter((entry) => entry !== id))}>Remover</button>
+    </li>)}</ol>}
+    {!eligible.length && <p className="muted">É preciso que pelo menos um Administrador ou Intermediário ativo já tenha feito o primeiro acesso.</p>}
+  </fieldset>;
+}
 
 function ProfileEditor({ companyId, member, profile, departments, jobs, ownerId, userId, members, close, saved }: {
   companyId: string; member: TeamMember; profile?: ProfileRow; departments: Department[]; jobs: Job[]; ownerId: string; userId: string;
@@ -91,16 +112,17 @@ function ProfileEditor({ companyId, member, profile, departments, jobs, ownerId,
   </dialog>;
 }
 
-function CsvImporter({ companyId, finish }: { companyId: string; finish: () => Promise<void> }) {
+function CsvImporter({ companyId, members, finish }: { companyId: string; members: NamedMember[]; finish: () => Promise<void> }) {
   const [preview, setPreview] = useState<CsvPreview | null>(null);
   const [confirmAdmins, setConfirmAdmins] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [approvers, setApprovers] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const selection = useRef(0);
   async function readFile(file?: File) {
     const version = ++selection.current;
-    setPreview(null); setConfirmAdmins(false); setConfirmed(false); setNotice(null);
+    setPreview(null); setConfirmAdmins(false); setConfirmed(false); setApprovers([]); setNotice(null);
     if (!file) return;
     if (file.size > 720_000) { setNotice({ message: "Arquivo muito grande. Use CSV UTF-8 com até 200 pessoas.", error: true }); return; }
     setBusy(true);
@@ -114,10 +136,10 @@ function CsvImporter({ companyId, finish }: { companyId: string; finish: () => P
     finally { if (version === selection.current) setBusy(false); }
   }
   async function commit() {
-    if (!preview || !confirmed || busy || (preview.result.newAdmins > 0 && !confirmAdmins)) return;
+    if (!preview || !confirmed || busy || (preview.result.newAdmins > 0 && !confirmAdmins) || (preview.result.newMembers > 0 && !approvers.length)) return;
     setBusy(true); setNotice(null);
     try {
-      const result = await api<ImportPreview>("/api/team-import", { method: "POST", body: JSON.stringify({ companyId, csv: preview.csv, mode: "commit", confirmAdmins }), cache: "no-store" });
+      const result = await api<ImportPreview>("/api/team-import", { method: "POST", body: JSON.stringify({ companyId, csv: preview.csv, mode: "commit", confirmAdmins, approverIds: approvers }), cache: "no-store" });
       setPreview(null); setConfirmed(false); setConfirmAdmins(false);
       setNotice({ message: `Importação concluída: ${result.newMembers} novos membros; ${result.profilesFilled} perfis preenchidos. Cadastros, tipos e campos já existentes foram preservados.` });
       try { await finish(); }
@@ -136,9 +158,10 @@ function CsvImporter({ companyId, finish }: { companyId: string; finish: () => P
       <p className="muted">Campos já preenchidos, tipos e acessos ativos/inativos não serão sobrescritos. {preview.result.typesPreserved > 0 && `${preview.result.typesPreserved} tipos diferentes serão preservados.`}</p>
       {preview.result.defaultedRoles > 0 && <p className={styles.error}>{preview.result.defaultedRoles} registros sem tipo serão cadastrados como Normal.</p>}
       {(preview.result.missingCpf > 0 || preview.result.ignoredDocuments > 0) && <p className="muted">{preview.result.missingCpf} registros sem CPF válido; {preview.result.ignoredDocuments} documentos incompatíveis ignorados. Nenhum dado ausente será inventado.</p>}
+      {preview.result.newMembers > 0 && <><p className="muted">Os responsáveis escolhidos serão atribuídos só aos novos membros deste lote. Você pode ajustar cada colaborador depois.</p><RequiredApprovers members={members} value={approvers} onChange={setApprovers} disabled={busy} /></>}
       <label className={styles.check}><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} disabled={busy} /><span>Conferi a prévia e autorizo cadastrar estas pessoas e preencher somente os campos vazios.</span></label>
       {preview.result.newAdmins > 0 && <label className={styles.check}><input type="checkbox" checked={confirmAdmins} onChange={(event) => setConfirmAdmins(event.target.checked)} disabled={busy} /><span>Confirmo {preview.result.newAdmins} novas contas administrativas, com acesso aos dados pessoais e bancários da equipe.</span></label>}
-      <div className={styles.tools}><button type="button" disabled={busy} onClick={() => { selection.current += 1; setPreview(null); setConfirmed(false); setConfirmAdmins(false); }}>Descartar prévia</button><button type="button" className="dark" disabled={busy || !confirmed || (preview.result.newAdmins > 0 && !confirmAdmins)} onClick={() => void commit()}>Confirmar importação</button></div>
+      <div className={styles.tools}><button type="button" disabled={busy} onClick={() => { selection.current += 1; setPreview(null); setConfirmed(false); setConfirmAdmins(false); setApprovers([]); }}>Descartar prévia</button><button type="button" className="dark" disabled={busy || !confirmed || (preview.result.newAdmins > 0 && !confirmAdmins) || (preview.result.newMembers > 0 && !approvers.length)} onClick={() => void commit()}>Confirmar importação</button></div>
     </>}
     {notice && <p className={notice.error ? styles.error : styles.notice} role={notice.error ? "alert" : "status"}>{notice.message}</p>}
   </section>;
@@ -156,6 +179,7 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
+  const [approvers, setApprovers] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const pending = busy || externalBusy;
@@ -190,13 +214,13 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = email.trim().toLowerCase();
-    if (!directory.allowed || pending || !isTeamEmail(value) || !teamRoles.some((entry) => entry.key === role)) return;
+    if (!directory.allowed || pending || !approvers.length || !isTeamEmail(value) || !teamRoles.some((entry) => entry.key === role)) return;
     if (role === "admin" && !window.confirm("Cadastrar como Administrador, com acesso à gestão da empresa e aos dados pessoais e bancários da equipe?")) return;
     setBusy(true); setNotice(null);
     try {
-      const { data, error } = await supabase.rpc<string>("invite_company_member", { p_company_id: companyId, p_email: value, p_role: role });
-      if (error || !data) throw new Error("Não foi possível cadastrar. Confira se o e-mail já existe na equipe e suas permissões.");
-      setEmail(""); setRole(""); setAdding(false); setEditingId(data);
+      const { data, error } = await supabase.rpc<string>("invite_company_member", { p_company_id: companyId, p_email: value, p_role: role, p_approver_ids: approvers });
+      if (error || !data) throw new Error(error?.code === "22023" ? error.message : "Não foi possível cadastrar. Confira o e-mail, os responsáveis e suas permissões.");
+      setEmail(""); setRole(""); setApprovers([]); setAdding(false); setEditingId(data);
       setNotice({ message: "Acesso cadastrado. Complete os dados pessoais, bancários e vínculos. Nenhum convite por e-mail foi enviado." });
       try { await refresh(); }
       catch { setNotice({ message: "Acesso cadastrado, mas não foi possível recarregar a equipe. Use Atualizar para completar os dados; não cadastre o e-mail novamente.", error: true }); }
@@ -223,7 +247,12 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
   const editing = team.find((member) => member.id === editingId);
   return <section className={`reportCard ${styles.panel}`} aria-busy={pending}>
     <header className={styles.heading}><div><h2>Membros de equipe</h2><p className="muted">Cadastro pessoal, dados bancários e permissões, exclusivos dos Administradores.</p></div><button type="button" className="dark" disabled={pending} onClick={() => setAdding((value) => !value)}>{adding ? "Cancelar cadastro" : "+ Novo membro"}</button></header>
-    {adding && <form className={styles.tools} onSubmit={(event) => void add(event)}><label>E-mail de acesso<input type="email" autoComplete="off" required maxLength={254} value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} /></label><label>Tipo de usuário (obrigatório)<select required value={role} disabled={pending} onChange={(event) => setRole(event.target.value)}><option value="" disabled>Selecione</option>{teamRoles.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}</select></label><button type="submit" disabled={pending || !isTeamEmail(email.trim()) || !role}>Cadastrar acesso</button></form>}
+    <Link href="/configuracoes?secao=responsaveis-aprovacao">Gerenciar responsáveis por aprovação</Link>
+    {adding && <form onSubmit={(event) => void add(event)}>
+      <div className={styles.tools}><label>E-mail de acesso<input type="email" autoComplete="off" required maxLength={254} value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} /></label><label>Tipo de usuário (obrigatório)<select required value={role} disabled={pending} onChange={(event) => setRole(event.target.value)}><option value="" disabled>Selecione</option>{teamRoles.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}</select></label></div>
+      <RequiredApprovers members={linkMembers} value={approvers} onChange={setApprovers} disabled={pending} />
+      <button type="submit" disabled={pending || !isTeamEmail(email.trim()) || !role || !approvers.length}>Cadastrar acesso</button>
+    </form>}
     <div className={styles.tools}><label>Pesquisar membros<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome, e-mail ou tipo" /></label><label>Situação<select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label><button type="button" disabled={pending} onClick={() => { void refresh().catch(() => setNotice({ message: "Não foi possível atualizar a equipe.", error: true })); }}>Atualizar</button></div>
     {notice && <p className={notice.error ? styles.error : styles.notice} role={notice.error ? "alert" : "status"}>{notice.message}</p>}
     <div className={styles.tableScroll}><table className={styles.table}><caption>{visible.length} membros na seleção</caption><thead><tr><th>Nome / e-mail</th><th>Tipo de usuário</th><th>Departamento / cargo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>{visible.map((member) => <tr key={member.id}>
@@ -233,7 +262,7 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
       <td><div className={styles.tools}><button type="button" disabled={pending} onClick={() => setEditingId(member.id)}>Editar</button><button type="button" disabled={pending || member.user_id === ownerId || member.user_id === userId} onClick={() => void toggle(member)}>{member.active ? "Desativar" : "Reativar"}</button></div></td>
     </tr>)}</tbody></table></div>
     {!visible.length && <p className="muted">Nenhum membro encontrado.</p>}
-    <CsvImporter companyId={companyId} finish={refresh} />
+    <CsvImporter companyId={companyId} members={linkMembers} finish={refresh} />
     {editing && <ProfileEditor key={editing.id} companyId={companyId} member={editing} profile={profiles.get(editing.id)} departments={directory.departments} jobs={directory.jobs} ownerId={ownerId} userId={userId} members={linkMembers} close={() => setEditingId(null)} saved={refresh} />}
   </section>;
 }

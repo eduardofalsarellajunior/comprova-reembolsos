@@ -31,6 +31,14 @@ export function contaAzulAutoSendGate(env: NodeJS.ProcessEnv, origin: string, no
   return { companyId, after };
 }
 
+export function contaAzulFinalApprovalTarget(
+  decision: { status?: string; report_id?: string } | null, env: NodeJS.ProcessEnv, origin: string,
+) {
+  if (decision?.status !== "approved" || !decision.report_id || !uuid.test(decision.report_id)) return null;
+  const gate = contaAzulAutoSendGate(env, origin);
+  return gate ? { ...gate, reportId: decision.report_id } : null;
+}
+
 export function planContaAzulReimbursement(work: ReimbursementWork, catalog: Catalog, map: ReimbursementMappings, supplier: string, now: Date) {
   const select = (rows: Catalog["categories"], name: string) => {
     const matches = rows.filter(x => label(x.nome) === name);

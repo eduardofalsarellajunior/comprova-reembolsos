@@ -7,6 +7,7 @@ import { loadMyCompanies, supabase, type Company, type Member } from "@/lib/work
 import AccountSettings from "./account-settings";
 import DepartmentSettings from "./department-settings";
 import TeamSettings from "./team-settings";
+import ApprovalSettings from "./approval-settings";
 import ProjectSettings from "./project-settings";
 import { ExpenseCatalogSettings } from "./catalog-settings";
 import { ExpensePolicySettings, MileagePolicySettings } from "./policy-settings";
@@ -45,7 +46,7 @@ export default function SettingsWorkspace() {
   const role = selected?.role;
   const admin = role === "admin";
   const members = team?.id === companyId ? team.members : [];
-  const canLoadTeam = admin && (section === "membros-equipe" || section === "projetos");
+  const canLoadTeam = admin && (section === "membros-equipe" || section === "projetos" || section === "responsaveis-aprovacao");
 
   const refreshTeams = useCallback(async (id: string) => {
     const loaded = await loadTeamMembers(id);
@@ -172,6 +173,7 @@ export default function SettingsWorkspace() {
           </section>}
           {showsDirectory && <DepartmentSettings key={companyId} companyId={companyId} companyName={selected.company.name} legalName={selected.company.legal_name} canManage={admin} companyPicker={companyPicker} />}
           {section === "membros-equipe" && <TeamSettings key={companyId} companyId={companyId} ownerId={selected.company.owner_id} userId={user.id} members={members} busy={busy} onToggle={toggleMember} onRefresh={() => refreshTeams(companyId)} />}
+          {section === "responsaveis-aprovacao" && <ApprovalSettings key={companyId} companyId={companyId} members={members} loading={team?.id !== companyId} />}
           {section === "projetos" && <ProjectSettings key={companyId} companyId={companyId} members={members} />}
           {section === "formas-pagamento" && <ExpenseCatalogSettings key={companyId} companyId={companyId} kind="payment_methods" />}
           {section === "tipos-despesa" && <ExpenseCatalogSettings key={companyId} companyId={companyId} kind="expense_categories" />}

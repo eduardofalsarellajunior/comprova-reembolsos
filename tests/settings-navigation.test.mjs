@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { allSettings, canSeeSettings, settingsSearchKey } from "../app/configuracoes/sections.ts";
 
-test("Configurações V2 agrupam 14 itens e restringem opções administrativas", () => {
+test("Configurações V2 incluem Responsáveis por aprovação somente para administradores", () => {
   const visible = (role, hasCompany = true) => allSettings.filter((item) => canSeeSettings(item, role, hasCompany)).map((item) => item.id);
-  assert.equal(allSettings.length, 14);
-  assert.equal(new Set(allSettings.map((item) => item.id)).size, 14);
-  assert.equal(visible("admin").length, 14);
+  assert.equal(allSettings.length, 15);
+  assert.equal(new Set(allSettings.map((item) => item.id)).size, 15);
+  assert.equal(visible("admin").length, 15);
+  assert.ok(visible("admin").includes("responsaveis-aprovacao"));
+  assert.ok(!visible("employee").includes("responsaveis-aprovacao"));
   assert.equal(visible("employee").length, 5);
   assert.deepEqual(visible("approver"), visible("employee"));
   assert.deepEqual(visible("finance"), visible("employee"));

@@ -235,8 +235,8 @@ export function MemberProjectLinks({ companyId, memberId, editable = false }: { 
   </section>;
 }
 
-export function MemberApprovalLinks({ companyId, members, memberId, editable = false }: {
-  companyId: string; members: LinkMember[]; memberId: string; editable?: boolean;
+export function MemberApprovalLinks({ companyId, members, memberId, editable = false, showRequesters = true }: {
+  companyId: string; members: LinkMember[]; memberId: string; editable?: boolean; showRequesters?: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<{ key: string; rows: ApprovalLink[]; error: boolean }>({ key: "", rows: [], error: false });
   const [draft, setDraft] = useState<{ approvers: string[]; requesters: string[] } | null>(null);
@@ -275,12 +275,12 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
     setDraft({ ...value, approvers });
   }
   async function save() {
-    if (!editable || !draft || saving || loading || snapshot.error) return;
+    if (!editable || !draft || saving || loading || snapshot.error || !value.approvers.length) return;
     setSaving(true); setNotice("");
     try {
       const args = {
         p_company_id: companyId, p_member_id: memberId, p_approver_ids: value.approvers,
-        p_requester_ids: value.requesters,
+        p_requester_ids: showRequesters ? value.requesters : null,
       };
       const { error } = await supabase.rpc("set_member_approvers", args);
       if (error) throw error;
@@ -315,11 +315,11 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
         {editable && <label>Adicionar aprovador<select
           value="" disabled={saving}
           onChange={(e) => setDraft({ ...value, approvers: changeSelection(value.approvers, e.target.value, true) })}
-        ><option value="" disabled>Selecione</option>{otherMembers.filter((item) => mayApprove(item) && !value.approvers.includes(item.id)).map((member) => (
-          <option value={member.id} key={member.id}>{shortName(member)}{!member.user_id && " (primeiro acesso pendente)"}</option>
+        ><option value="" disabled>Selecione</option>{otherMembers.filter((item) => mayApprove(item) && item.user_id && !value.approvers.includes(item.id)).map((member) => (
+          <option value={member.id} key={member.id}>{shortName(member)}</option>
         ))}</select></label>}
       </div>
-      <div>
+      {showRequesters && <div>
         <h4>De quem este membro pode aprovar relatórios</h4>
         {!canApprove && <p className="muted">Só Administradores e Intermediários ativos podem receber novas atribuições.</p>}
         <div className={styles.checkList}>
@@ -329,9 +329,9 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
           ))}
         </div>
         {!value.requesters.length && <p className="muted">Nenhum solicitante atribuído.</p>}
-      </div>
+      </div>}
     </div>}
-    {editable && <button type="button" className="settingsButton" disabled={loading || snapshot.error || saving || !draft} onClick={save}>Salvar permissões de aprovação</button>}
+    {editable && <button type="button" className="settingsButton" disabled={loading || snapshot.error || saving || !draft || !value.approvers.length} onClick={save}>Salvar permissões de aprovação</button>}
     {notice && <p role="status">{notice}</p>}
   </section>;
 }

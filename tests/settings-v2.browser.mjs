@@ -436,7 +436,8 @@ try {
   await waitSelfProfile(rest.company_member_profiles[0], "perfil pessoal próprio editável");
   const menuSelector = 'nav[aria-label="Seções de configurações"]';
   const menuItems = await evaluate(`Array.from(document.querySelector(${JSON.stringify(menuSelector)}).querySelectorAll('a')).map((node) => node.textContent.trim())`);
-  assert.equal(menuItems.length, 14, "Administrador deve ver as 14 configurações atuais.");
+  assert.equal(menuItems.length, 15, "Administrador deve ver as 15 configurações atuais.");
+  assert.ok(menuItems.includes("Responsáveis por aprovação"));
   assert.ok(!menuItems.some((item) => ["Centros de custo", "Fluxos de aprovação", "Cartões", "Adiantamentos", "Viagens"].includes(item)), "Itens removidos não devem voltar ao menu.");
   const adminName = "Pessoa fictícia Admin QA";
   const adminSelfProfile = { full_name: adminName, cpf: "000.000.000-00", birth_date: "2001-02-03", phone: "+55 00 00000-0000", job_label: "Função pessoal Admin QA", bank: "Banco próprio Admin QA", bank_branch: "AG-ADMIN-QA", bank_account: "CONTA-ADMIN-QA", pix_key: "admin-pix@example.test" };
@@ -451,8 +452,23 @@ try {
   assert.equal((await evaluate("window.__qaConfirmations"))[0], "Descartar as alterações não salvas e recarregar seu cadastro?");
   await screenshot("meus-dados-admin-editavel.png");
 
+  await navigate("responsaveis-aprovacao");
+  await waitFor(() => evaluate(`Array.from(document.querySelectorAll('select option')).some((option) => option.value === '${employeeId}')`), "equipe na aba de responsáveis");
+  await fillLabel("Colaborador", employeeId);
+  await waitFor(() => bodyIncludes("Pessoa fictícia Intermediária"), "responsável atual na aba de aprovação");
+  assert.equal(await bodyIncludes("De quem este membro pode aprovar relatórios"), false);
+  await clickText("main button", "Remover");
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('main button')).find((button) => button.textContent.includes('Salvar permissões de aprovação')).disabled"), true);
+
   await navigate("membros-equipe");
   await waitFor(() => bodyIncludes("Pessoa fictícia Normal"), "equipe administrativa");
+  await clickText("main button", "+ Novo membro");
+  await fillLabel("E-mail de acesso", "novo@example.test", "document.querySelector('main form')");
+  await fillLabel("Tipo de usuário", "employee", "document.querySelector('main form')");
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('main button')).find((button) => button.textContent === 'Cadastrar acesso').disabled"), true);
+  await fillLabel("Adicionar responsável", approverId, "document.querySelector('main form')");
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('main button')).find((button) => button.textContent === 'Cadastrar acesso').disabled"), false);
+  await clickText("main button", "Cancelar cadastro");
   await evaluate("Array.from(document.querySelectorAll('tbody tr')).find((row) => row.textContent.includes('normal@example.test')).querySelector('button').click()");
   await waitFor(() => present("dialog[open]"), "modal de perfil");
   assert.deepEqual(await evaluate("Array.from(Array.from(document.querySelector('dialog').querySelectorAll('label')).find((node) => node.textContent.startsWith('Tipo de usuário')).querySelector('select').options).map((option) => option.value)"), ["employee", "approver", "admin"]);
@@ -520,6 +536,7 @@ try {
   await reopenMember("intermediario@example.test");
   assert.deepEqual(await checkedRequesters(), ["Pessoa fictícia Normal"]);
   assert.deepEqual(await evaluate(`Array.from((${approvalLinks}).querySelector('select').options).map((option) => option.value).filter(Boolean)`), [userId], "Normal e o próprio Intermediário não aparecem como aprovadores elegíveis.");
+  await fillLabel("Adicionar aprovador", userId, "document.querySelector('dialog')");
   assert.equal(await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).some((label) => label.textContent.includes('Pessoa fictícia Intermediária'))`), false, "Sem autoaprovação também na direção dos solicitantes.");
   await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).find((label) => label.textContent.includes('Pessoa fictícia Normal')).querySelector('input').click()`);
   await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).find((label) => label.textContent.includes('Pessoa fictícia Admin')).querySelector('input').click()`);
@@ -536,12 +553,11 @@ try {
   // Restore the original requester via the inverse editor; append after the
   // existing Admin instead of resetting another approver's stored position.
   await reopenMember("intermediario@example.test");
-  await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).find((label) => label.textContent.includes('Pessoa fictícia Admin')).querySelector('input').click()`);
   await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).find((label) => label.textContent.includes('Pessoa fictícia Normal')).querySelector('input').click()`);
   await clickText("dialog button", "Salvar permissões de aprovação");
   await waitFor(() => bodyIncludes("Vínculos de aprovação salvos."), "solicitante restaurado");
   assert.deepEqual(persistedApprovers(employeeId), [[userId, 1], [approverId, 2]]);
-  assert.deepEqual(persistedApprovers(userId), []);
+  assert.deepEqual(persistedApprovers(userId), [[approverId, 1]], "O último responsável do Administrador é preservado.");
   assert.equal(rest.member_approvers.some((link) => link.requester_member_id === link.approver_member_id), false);
   await reopenMember("normal@example.test");
   assert.deepEqual(await orderedApprovers(), [adminName, "Pessoa fictícia Intermediária"]);
@@ -814,7 +830,7 @@ try {
   assert.ok(routesSeen.has("POST /auth/v1/token"));
   assert.ok(routesSeen.has("GET /rest/v1/company_member_profiles"));
   assert.ok(routesSeen.has("POST /rest/v1/rpc/update_my_company_member_profile"));
-  console.log("OK — Configurações V2: 14 itens/admin e 5/comum; Meus dados edita somente o próprio perfil/Admin/Normal/Intermediário, incluindo banco/Pix/departamento/cargo, com 403/retry, cancelamento e recarga; e-mail/tipo fixos e outros cadastros preservados; projetos vinculados e aprovações nas duas direções persistem após recarga, com ordem/papéis/sem autoaprovação; Relatórios lista projetos ativos sem vínculo, aceita múltiplos projetos, sugere rateio igual, bloqueia soma diferente de 100%, abre tela própria, separa janelas manual/IA e não exibe datas de período; valores usam vírgula; wizard/projetos inativos; despesas/km; menu desktop/mobile; histórico preserva centavos e lançamento assistido exige gravação confirmada. Tudo com Auth/REST/RPC simulados, sem rede externa.");
+  console.log("OK — Configurações V2: 15 itens/admin e 5/comum, com responsáveis obrigatórios no cadastro; Meus dados, projetos, aprovações nas duas direções, relatórios, valores em reais, despesas/km e navegação desktop/mobile. Auth/REST/RPC simulados, sem rede externa.");
   console.log(`Capturas locais fictícias: ${artifacts}`);
 } catch (error) {
   console.error(error.message);

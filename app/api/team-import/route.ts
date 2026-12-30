@@ -50,10 +50,14 @@ export async function POST(request: Request) {
       : response({ error: "Não foi possível ler o arquivo." }, 400);
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return response({ error: "Importação inválida." }, 400);
-  const { companyId, csv, mode, confirmAdmins } = payload as Record<string, unknown>;
+  const { companyId, csv, mode, confirmAdmins, approverIds } = payload as Record<string, unknown>;
   if (typeof companyId !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(companyId) ||
       typeof csv !== "string" || (mode !== "preview" && mode !== "commit")) {
     return response({ error: "Importação inválida." }, 400);
+  }
+  if (approverIds !== undefined && (!Array.isArray(approverIds) || approverIds.length > 500 ||
+      !approverIds.every((id) => typeof id === "string" && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)))) {
+    return response({ error: "Confira os responsáveis por aprovação." }, 400);
   }
 
   const { data: allowed, error: permissionError } = await supabase.rpc<boolean>("is_company_admin", { p_company_id: companyId });
@@ -72,11 +76,12 @@ export async function POST(request: Request) {
     p_rows: records,
     p_commit: mode === "commit",
     p_confirm_admins: confirmAdmins === true,
+    p_approver_ids: approverIds ?? [],
   });
   if (error) {
     if (error.code === "42501") return response({ error: "Somente administradores podem importar membros." }, 403);
-    if (error.code === "22023" && mode === "commit" && confirmAdmins !== true) {
-      return response({ error: "Confira novamente a prévia e confirme qualquer nova conta administrativa." }, 409);
+    if (error.code === "22023") {
+      return response({ error: error.message }, 409);
     }
     return response({ error: "Não foi possível concluir. Nenhum cadastro parcial foi mantido." }, 409);
   }

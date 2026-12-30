@@ -10,6 +10,7 @@ export const settingsGroups = [
     { id: "dados-empresa", title: "Dados da empresa", icon: "building", access: "admin" },
     { id: "departamentos-cargos", title: "Departamentos e cargos", icon: "network", access: "admin" },
     { id: "membros-equipe", title: "Membros de equipe", icon: "users", access: "admin" },
+    { id: "responsaveis-aprovacao", title: "Responsáveis por aprovação", icon: "shield", access: "admin" },
     { id: "projetos", title: "Projetos", icon: "folder", access: "admin" },
   ] },
   { label: "Operacional", items: [
