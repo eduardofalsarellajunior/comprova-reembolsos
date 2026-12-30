@@ -4,10 +4,10 @@ import { allocateContaAzulCents, contaAzulApprovalDates } from "./conta-azul-pay
 export type ReimbursementWork = {
   report_id: string; approval_id: string; approved_at: string; due_date: string; report_code: string;
   report_name: string; requester_id: string; amount_cents: number; external_reference: string;
-  projects: { id: string; name: string; basisPoints: number }[]; reserved_competence: string | null;
+  projects: { id: string; name: string; basisPoints: number; costCenterId: string | null }[]; reserved_competence: string | null;
 };
 export type ReimbursementMappings = {
-  financial_account_id: string | null; projects: Record<string,string>; suppliers: Record<string,string>;
+  financial_account_id: string | null;
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const date = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,18 +31,15 @@ export function contaAzulAutoSendGate(env: NodeJS.ProcessEnv, origin: string, no
   return { companyId, after };
 }
 
-export function planContaAzulReimbursement(work: ReimbursementWork, catalog: Catalog, map: ReimbursementMappings, now: Date) {
+export function planContaAzulReimbursement(work: ReimbursementWork, catalog: Catalog, map: ReimbursementMappings, supplier: string, now: Date) {
   const select = (rows: Catalog["categories"], name: string) => {
     const matches = rows.filter(x => label(x.nome) === name);
     return matches.length === 1 && uuid.test(matches[0].id) ? matches[0].id : null;
   };
   const account = select(catalog.financialAccounts, "itau conta corrente");
   const category = select(catalog.categories, "reembolso de projetos");
-  const supplier = Object.hasOwn(map.suppliers, work.requester_id) ? map.suppliers[work.requester_id] : null;
-  if (!account || account !== map.financial_account_id || !category ||
-      !supplier || !uuid.test(supplier) || !catalog.suppliers.some(x => x.id === supplier) ||
-      Object.values(map.suppliers).filter(x => x === supplier).length !== 1) {
-    throw new Error("Conta padrão, categoria ou fornecedor do solicitante sem vínculo inequívoco.");
+  if (!account || account !== map.financial_account_id || !category || !uuid.test(supplier)) {
+    throw new Error("Conta padrão, categoria ou fornecedor do solicitante não confirmado.");
   }
   if (!uuid.test(work.report_id) || !uuid.test(work.approval_id) || !uuid.test(work.requester_id) ||
       work.external_reference !== "INEPAD-" + work.report_id.toLowerCase() ||
@@ -54,14 +51,20 @@ export function planContaAzulReimbursement(work: ReimbursementWork, catalog: Cat
       contaAzulApprovalDates(work.approved_at).dueDate !== work.due_date) {
     throw new Error("Datas da aprovação não conferem.");
   }
-  const projects = work.projects.map(x => {
-    const costCenterId = Object.hasOwn(map.projects, x.id) ? map.projects[x.id] : null;
-    if (!costCenterId || !catalog.projects.some(y => y.id === costCenterId)) throw new Error("Projeto sem centro de custo.");
-    return { costCenterId, basisPoints: x.basisPoints };
-  });
+  const basisByCenter = new Map<string, number>();
+  const namesByCenter = new Map<string, string>();
+  for (const x of work.projects) {
+    const costCenterId = x.costCenterId;
+    const center = costCenterId ? catalog.projects.find(y => y.id === costCenterId) : null;
+    if (!costCenterId || !uuid.test(costCenterId) || !center || !piece(center.nome) ||
+        !Number.isInteger(x.basisPoints) || x.basisPoints <= 0) throw new Error("Projeto do relatório sem centro de custo ativo ou percentual válido.");
+    basisByCenter.set(costCenterId, (basisByCenter.get(costCenterId) ?? 0) + x.basisPoints);
+    namesByCenter.set(costCenterId, piece(center.nome));
+  }
+  const projects = [...basisByCenter].map(([costCenterId, basisPoints]) => ({ costCenterId, basisPoints }));
   const centers = allocateContaAzulCents(work.amount_cents, projects);
   // Do not truncate a list of projects, or submit a resource of arbitrary length.
-  const description = [work.report_code, piece(work.report_name), work.projects.map(x => piece(x.name)).join(", "), ""].join("/");
+  const description = [work.report_code, piece(work.report_name), [...namesByCenter.values()].join(", "), ""].join("/");
   if (description.length > 255) throw new Error("Descrição excede o limite do lançamento.");
   const competence = work.reserved_competence ?? monthOfSend(now);
   if (!date.test(competence) || !competence.endsWith("-01")) throw new Error("Competência inválida.");

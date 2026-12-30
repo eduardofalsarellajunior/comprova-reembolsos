@@ -16,7 +16,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { supabase, user } = await getContext(request);
   if (!supabase || !user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
   const { id } = await context.params;
-  const { data, error } = await supabase.from("reports").select("*, report_expenses(expense_id, position), report_projects(project_id, allocation_percentage, position, projects!report_projects_project_id_fkey(name))").eq("id", id).single();
+  const { data, error } = await supabase.from("reports").select("*, report_expenses(expense_id, position), report_projects(project_id, allocation_percentage, position, conta_azul_cost_center_id, projects!report_projects_project_id_fkey(name))").eq("id", id).single();
   if (error || !data) return NextResponse.json({ error: "Relatório não encontrado." }, { status: 404 });
   return NextResponse.json({ report: data });
 }
@@ -46,9 +46,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!("projects" in body)) {
     if (isWorkspaceId(body.projectId)) rawAllocations = [{ projectId: body.projectId, percentage: 100 }];
     else {
-      const { data: savedAllocations } = await supabase.from("report_projects").select("project_id,allocation_percentage").eq("report_id", id).order("position");
+      const { data: savedAllocations, error: loadError } = await supabase.from("report_projects").select("project_id,allocation_percentage,conta_azul_cost_center_id").eq("report_id", id).order("position");
+      if (loadError) return NextResponse.json({ error: "Não foi possível carregar o rateio salvo." }, { status: 503 });
       rawAllocations = savedAllocations?.length
-        ? savedAllocations.map((row: { project_id: string; allocation_percentage: number | string }) => ({ projectId: row.project_id, percentage: row.allocation_percentage }))
+        ? savedAllocations.map((row: { project_id: string; allocation_percentage: number | string; conta_azul_cost_center_id: string | null }) => ({
+          projectId: row.project_id, percentage: row.allocation_percentage, costCenterId: row.conta_azul_cost_center_id,
+        }))
         : [{ projectId: current.project_id, percentage: 100 }];
     }
   }

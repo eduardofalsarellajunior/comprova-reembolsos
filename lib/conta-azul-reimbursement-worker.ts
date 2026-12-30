@@ -1,6 +1,8 @@
 import { claimCatalog, expectedCnpj, lockedAccessToken, saveWithLock } from "@/lib/conta-azul-server";
 import { contaAzulRead, hasCompleteContaAzulCatalog, validateContaAzulCompany } from "@/lib/conta-azul";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { accountingEmail, classifyContaAzulSupplier, missingSupplierNotice } from "@/lib/conta-azul-supplier";
+import { createEmailProvider } from "@/lib/email-server";
 import {
   monthOfSend, planContaAzulReimbursement, processApprovedReimbursement, verifyReimbursementInContaAzul,
   type ReimbursementDraft, type ReimbursementMappings, type ReimbursementWork,
@@ -65,13 +67,39 @@ export async function consumeOneApprovedReimbursement(gate: { companyId: string;
     const tenant = validateContaAzulCompany(await contaAzulRead(token, "/v1/pessoas/conta-conectada"), expected);
     if (!tenant || tenant.id !== erp) return "company_not_confirmed";
     const { data: values, error: mapError } = await admin.from("conta_azul_company_mappings")
-      .select("financial_account_id,projects,suppliers,updated_at").eq("company_id",gate.companyId)
+      .select("financial_account_id,updated_at").eq("company_id",gate.companyId)
       .eq("external_company_id",erp).maybeSingle();
     const map = values as (ReimbursementMappings & { updated_at: string }) | null;
     let draft: ReimbursementDraft | null = null;
     if (!work.reserved_competence) {
       if (mapError || !map) return "bindings_missing";
-      try { draft = planContaAzulReimbursement(work, catalog, map, new Date()); }
+      const recipient = accountingEmail(process.env.CONTA_AZUL_CONTROLLER_EMAIL);
+      const defer = (notify: boolean) => admin.rpc("defer_conta_azul_supplier", {
+        p_report: work.report_id, p_company: gate.companyId, p_erp: erp, p_after: gate.after, p_notice: notify,
+      });
+      const { data: member, error: memberError } = await admin.from("company_members").select("email")
+        .eq("company_id",gate.companyId).eq("user_id",work.requester_id).eq("active",true).maybeSingle();
+      const email = accountingEmail(member?.email);
+      if (memberError) return "requester_lookup_unavailable";
+      const supplier = email
+        ? classifyContaAzulSupplier(await contaAzulRead(token, "/v1/pessoas", new URLSearchParams({
+          pagina: "1", tamanho_pagina: "10", tipo_perfil: "Fornecedor", emails: email,
+        })), email)
+        : { kind: "unconfirmed" } as const;
+      if (supplier.kind !== "found") {
+        const message = supplier.kind === "missing" && recipient ? missingSupplierNotice(recipient, work.report_code) : null;
+        const provider = message && process.env.CONTA_AZUL_SUPPLIER_NOTICE_ENABLED === "true"
+          ? createEmailProvider(process.env) : null;
+        const claim = await defer(!!provider);
+        if (claim.error) return "supplier_pending_not_recorded";
+        if (!provider || !message || claim.data !== true) return supplier.kind === "missing" ? "supplier_missing" : "supplier_not_confirmed";
+        const delivery = await provider.send(message, `inepad-conta-azul-supplier/${work.report_id}`);
+        const state = delivery.success ? "sent" : delivery.retryable ? "pending" : "failed";
+        const { error } = await admin.from("conta_azul_supplier_checks").update({ notice_state: state })
+          .eq("report_id",work.report_id).eq("erp_company",erp).eq("notice_state","pending");
+        return error ? "supplier_notice_unconfirmed" : delivery.success ? "supplier_notice_sent" : "supplier_notice_not_sent";
+      }
+      try { draft = planContaAzulReimbursement(work, catalog, map, supplier.id, new Date()); }
       catch { return "bindings_or_report_invalid"; }
     }
     const hasTime = () => Date.now() - started < 38_000;

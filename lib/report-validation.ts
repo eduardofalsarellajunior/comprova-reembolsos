@@ -1,7 +1,7 @@
 export const REPORT_CURRENCY = "BRL";
 const maxValue = 999999999.99;
 
-export type ProjectAllocation = { projectId: string; percentage: number };
+export type ProjectAllocation = { projectId: string; percentage: number; costCenterId?: string };
 
 export function formatBrlInput(value: string | number | null | undefined) {
   if (value == null || value === "") return "";
@@ -84,10 +84,12 @@ export function normalizeProjectAllocations(value: unknown): ProjectAllocation[]
     if (!row || typeof row !== "object" || Array.isArray(row)) return null;
     const projectId = "projectId" in row ? row.projectId : null;
     const percentage = "percentage" in row ? parseAllocationPercentage(row.percentage) : null;
+    const center = "costCenterId" in row ? row.costCenterId : null;
+    if (center != null && center !== "" && !isWorkspaceId(center)) return null;
     if (!isWorkspaceId(projectId) || percentage === null || ids.has(projectId)) return null;
     ids.add(projectId);
     total += Math.round(percentage * 100);
-    normalized.push({ projectId, percentage });
+    normalized.push({ projectId, percentage, ...(isWorkspaceId(center) ? { costCenterId: center } : {}) });
   }
   return total === 10000 ? normalized : null;
 }

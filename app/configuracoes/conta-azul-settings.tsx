@@ -47,15 +47,7 @@ function ConnectedMappings({ companyId }: { companyId: string }) {
     <button type="button" className="settingsButton" onClick={() => { setError(""); setAttempt((current) => current + 1); }}>Tentar carregar vínculos novamente</button>
   </div>;
   if (!snapshot) return <p role="status">Carregando vínculos do Conta Azul…</p>;
-  const hasProjects = Object.keys(snapshot.projects).length > 0;
-  const hasSuppliers = Object.keys(snapshot.suppliers).length > 0;
-  return <>
-    {(!hasProjects || !hasSuppliers) && <p role="status">
-      Para liberar o envio automático, vincule cada projeto ao centro de custo correspondente
-      e cada solicitante ao seu próprio cadastro de fornecedor no Conta Azul. Salvar não cria títulos.
-    </p>}
-    <ContaAzulMappingForm catalog={snapshot.catalog} snapshot={snapshot} onSave={save} />
-  </>;
+  return <ContaAzulMappingForm catalog={snapshot.catalog} snapshot={snapshot} onSave={save} accountOnly />;
 }
 
 export default function ContaAzulSettings({ companyId }: { companyId: string }) {
@@ -102,7 +94,7 @@ export default function ContaAzulSettings({ companyId }: { companyId: string }) 
   const labels = { categories: "Categorias de despesa", projects: "Centros de custo", financialAccounts: "Contas financeiras", suppliers: "Fornecedores" };
   return <article className="settingsRecord">
     <div className="settingsRecordHeading"><div><strong>Conta Azul</strong>
-      <p>Consulta de cadastros e preparação de vínculos. O envio ao Conta Azul permanece desativado.</p>
+      <p>Consulta de cadastros e configuração da conta pagadora. O envio ao Conta Azul permanece desativado.</p>
       {status && (connected ? <p>Empresa conectada: {status.connection?.name}</p>
         : needsReconnect ? <p>A autorização precisa ser refeita.</p>
         : !status.configured ? <p>Integração ainda não configurada no servidor.</p> : <p>Empresa ainda não conectada.</p>)}

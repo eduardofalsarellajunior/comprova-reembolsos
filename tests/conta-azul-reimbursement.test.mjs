@@ -9,6 +9,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 const { contaAzulAutoSendGate, planContaAzulReimbursement, processApprovedReimbursement,
   verifyReimbursementInContaAzul } = await import("../lib/conta-azul-reimbursement.ts");
+const { classifyContaAzulSupplier, missingSupplierNotice } = await import("../lib/conta-azul-supplier.ts");
 
 const id = n => "00000000-0000-4000-8000-" + String(n).padStart(12,"0");
 const now = new Date("2027-01-02T12:00:00Z");
@@ -17,21 +18,21 @@ const work = {
   report_id:id(1), approval_id:id(2), approved_at:"2026-12-29T23:55:00-03:00",
   due_date:"2027-01-05", report_code:"INP-777", report_name:"Visita", requester_id:id(3),
   amount_cents:1607, external_reference:"INEPAD-" + id(1), reserved_competence:null,
-  projects:[{id:id(4),name:"Projeto A",basisPoints:5000},{id:id(5),name:"Projeto B",basisPoints:5000}],
+  projects:[{id:id(4),name:"Projeto A",basisPoints:5000,costCenterId:id(13)},{id:id(5),name:"Projeto B",basisPoints:5000,costCenterId:id(14)}],
 };
 const catalog = {
   financialAccounts:[{id:id(6),nome:"Itaú - conta corrente"},{id:id(12),nome:"Outra conta"}],
   categories:[{id:id(7),nome:"Reembolso de projetos"}],
-  suppliers:[{id:id(8),nome:"Solicitante"},{id:id(9),nome:"Aprovador"}],
+  suppliers:[],
   projects:[{id:id(13),nome:"Centro A"},{id:id(14),nome:"Centro B"}],
 };
-const mappings = { financial_account_id:id(6), suppliers:{[id(3)]:id(8),[id(11)]:id(9)}, projects:{[id(4)]:id(13),[id(5)]:id(14)} };
-const draft = planContaAzulReimbursement(work,catalog,mappings,now);
+const mappings = { financial_account_id:id(6) };
+const draft = planContaAzulReimbursement(work,catalog,mappings,id(8),now);
 
 test("reembolso usa solicitante e Itaú, categoria fixa e rateio exato, sem baixa", () => {
   assert.equal(draft.id_fornecedor,id(8));
   assert.equal(draft.conta_financeira,id(6));
-  assert.equal(draft.descricao,"INP-777/Visita/Projeto A, Projeto B/");
+  assert.equal(draft.descricao,"INP-777/Visita/Centro A, Centro B/");
   assert.equal(draft.data_competencia,"2027-01-01");
   assert.equal(draft.condicao_pagamento.parcelas[0].data_vencimento,"2027-01-05");
   assert.equal(draft.condicao_pagamento.parcelas.length,1);
@@ -39,13 +40,31 @@ test("reembolso usa solicitante e Itaú, categoria fixa e rateio exato, sem baix
     {id_centro_custo:id(13),valor:8.04},{id_centro_custo:id(14),valor:8.03},
   ]}]);
   assert.doesNotMatch(JSON.stringify(draft), /baixa|agendado|valor_pago|metodo_pagamento/);
+  const sameCenter = {...work, projects:[work.projects[0],{...work.projects[1],costCenterId:id(13)}]};
+  assert.deepEqual(planContaAzulReimbursement(sameCenter,catalog,mappings,id(8),now).rateio[0].rateio_centro_custo,
+    [{id_centro_custo:id(13),valor:16.07}]);
 });
 
-test("sem vínculo do solicitante, duplicado, outra conta ou rateio incompleto não monta lançamento", () => {
-  assert.throws(() => planContaAzulReimbursement(work,catalog,{...mappings,suppliers:{[id(11)]:id(9)}},now),/solicitante/);
-  assert.throws(() => planContaAzulReimbursement(work,catalog,{...mappings,suppliers:{[id(3)]:id(8),[id(11)]:id(8)}},now),/inequívoco/);
-  assert.throws(() => planContaAzulReimbursement(work,catalog,{...mappings,financial_account_id:id(12)},now),/Conta padrão/);
-  assert.throws(() => planContaAzulReimbursement(work,catalog,{...mappings,projects:{}},now),/centro de custo/);
+test("sem fornecedor confirmado, conta fixa ou centro preenchido no relatório não monta lançamento", () => {
+  assert.throws(() => planContaAzulReimbursement(work,catalog,mappings,"",now),/solicitante/);
+  assert.throws(() => planContaAzulReimbursement(work,catalog,{financial_account_id:id(12)},id(8),now),/Conta padrão/);
+  assert.throws(() => planContaAzulReimbursement({...work,projects:[{...work.projects[0],costCenterId:null}, work.projects[1]]},
+    catalog,mappings,id(8),now),/centro de custo/);
+});
+
+test("consulta do solicitante distingue falta real de fornecedor, homônimo, cadastro inativo e resultado incerto", () => {
+  const email="owner@example.test";
+  const row={id:id(8),email:"Owner@Example.Test",ativo:true};
+  const result=(items,totalItems=items.length)=>classifyContaAzulSupplier({items,totalItems},email);
+  assert.deepEqual(result([]),{kind:"missing"});
+  assert.deepEqual(result([row]),{kind:"found",id:id(8)});
+  for (const items of [[row,{...row,id:id(9)}],[{...row,email:"outro@example.test"}],[{...row,ativo:false}]]) {
+    assert.equal(result(items).kind,"unconfirmed");
+  }
+  assert.equal(result([],1).kind,"unconfirmed");
+  assert.equal(missingSupplierNotice("finance@example.test",work.report_code).to,"finance@example.test");
+  assert.equal(missingSupplierNotice("bad@example.test,injected@example.test",work.report_code),null);
+  assert.doesNotMatch(JSON.stringify(missingSupplierNotice("finance@example.test",work.report_code)),/cpf|pix|owner@/i);
 });
 
 test("configuração não liga envio sem ativação, ambiente, empresa e corte válidos", () => {

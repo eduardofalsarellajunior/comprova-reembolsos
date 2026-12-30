@@ -134,10 +134,11 @@ function MappingGroup({ title, endpoint, sources, targets, bindings, onChange }:
   );
 }
 
-export function ContaAzulMappingForm({ catalog, snapshot, onSave }: {
+export function ContaAzulMappingForm({ catalog, snapshot, onSave, accountOnly = false }: {
   catalog: MappingCatalog;
   snapshot: MappingSnapshot;
   onSave: (draft: MappingDraft) => Promise<MappingSnapshot>;
+  accountOnly?: boolean;
 }) {
   const heading = useId();
   const [saved, setSaved] = useState(snapshot);
@@ -186,8 +187,10 @@ export function ContaAzulMappingForm({ catalog, snapshot, onSave }: {
     <section className={styles.panel} aria-labelledby={heading}>
       <header>
         <p className={styles.badge}>Envio ao Conta Azul desativado</p>
-        <h3 id={heading}>Vínculos do Conta Azul</h3>
-        <p className={styles.description}>Escolha os cadastros correspondentes. Salvar altera apenas os vínculos no INEPAD Reembolso; nenhum lançamento é criado no ERP.</p>
+        <h3 id={heading}>{accountOnly ? "Conta pagadora no Conta Azul" : "Vínculos do Conta Azul"}</h3>
+        <p className={styles.description}>{accountOnly
+          ? "O centro de custo é escolhido no relatório e o fornecedor é identificado pelo cadastro do solicitante. Salvar a conta não cria títulos."
+          : "Escolha os cadastros correspondentes. Salvar altera apenas os vínculos no INEPAD Reembolso; nenhum lançamento é criado no ERP."}</p>
       </header>
       <form className={styles.form} onSubmit={(event) => void submit(event)}>
         <fieldset className={styles.fields} disabled={saving} aria-busy={saving}>
@@ -197,10 +200,10 @@ export function ContaAzulMappingForm({ catalog, snapshot, onSave }: {
               onChange={(value) => edit((current) => ({ ...current, financialAccountId: value || null }))} />
             {!accountOptions.length && <p className={styles.description}>Nenhuma conta financeira ativa na lista consultada.</p>}
           </fieldset>
-          {groups.map((group) => <MappingGroup key={group.key} title={group.title} endpoint={group.endpoint}
+          {!accountOnly && groups.map((group) => <MappingGroup key={group.key} title={group.title} endpoint={group.endpoint}
             sources={saved.sources[group.source]} targets={catalog[group.catalog] ?? none} bindings={draft[group.key]}
             onChange={(source, target) => bind(group.key, source, target)} />)}
-          {lost > 0 && (
+          {lost > 0 && !accountOnly && (
             <div className={styles.warning}>
               <p role="status">{lost} {lost === 1 ? "vínculo indisponível" : "vínculos indisponíveis"}. Escolha cadastros ativos ou remova os vínculos indisponíveis antes de salvar.</p>
               <button className={styles.button} type="button" onClick={() => edit(() => valid)}>Remover vínculos indisponíveis</button>
@@ -208,7 +211,7 @@ export function ContaAzulMappingForm({ catalog, snapshot, onSave }: {
           )}
           <div className={styles.actions}>
             <button className={`${styles.button} ${styles.primary}`} type="submit" disabled={!changed || lost > 0}>
-              {saving ? "Salvando…" : "Salvar vínculos"}
+              {saving ? "Salvando…" : accountOnly ? "Salvar conta pagadora" : "Salvar vínculos"}
             </button>
             <button className={styles.button} type="button" disabled={!changed} onClick={() => edit(() => draftFrom(saved))}>Descartar alterações</button>
           </div>

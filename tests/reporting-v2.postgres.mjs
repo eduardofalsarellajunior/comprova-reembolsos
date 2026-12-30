@@ -244,6 +244,35 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     assert.equal(await val("select count(*)::int from comprova.conta_azul_payable_outbox"),1);
     assert.equal(await val("select count(*)::int from auth.users"),4);
     assert.equal(await val("select count(*)::int from storage.objects where bucket_id='untouched' and name='sentinel.txt'"),1);
+
+    // Activate only the new schema definitions in disposable PostgreSQL. The
+    // older reports remain untouched, including those with no ERP cost center.
+    for (const file of ["20261216160058_comprova_conta_azul_read_only_pilot.sql","20261222165207_comprova_conta_azul_mappings.sql",
+      "20261229195130_comprova_conta_azul_payable_dispatch_guard.sql","20261230142505_comprova_conta_azul_report_routing.sql"]) await migration(file);
+    const centers = ["00000000-0000-4000-8000-000000000092","00000000-0000-4000-8000-000000000093"];
+    await q(`insert into comprova.conta_azul_company_connections(company_id,status,external_company_id,
+      access_token_ciphertext,refresh_token_ciphertext,token_expires_at,catalog,catalog_at)
+      values($1,'connected','123','fake','fake',now()+interval '1 hour',$2,now())`,company,
+      {projects:centers.map(id=>({id,nome:"Centro QA"}))});
+    await as(employee);
+    const routed = await createReport();
+    await manual(routed);
+    await assert.rejects(val("select comprova.submit_report($1)",routed),/centro de custo ativo/);
+    const saveRouting = (projects) => val("select comprova.save_report_draft($1,$2,'QA routing','',null,null,'',$3,$4::jsonb)",
+      routed,company,payment,JSON.stringify(projects));
+    await assert.rejects(saveRouting([{projectId:project,percentage:100,costCenterId:admin}]),/centros de custo ativos/);
+    await saveRouting([{projectId:project,percentage:50,costCenterId:centers[0]},
+      {projectId:availableProject,percentage:50,costCenterId:centers[1]}]);
+    assert.deepEqual((await q("select conta_azul_cost_center_id from comprova.report_projects where report_id=$1 order by position",routed))
+      .rows.map(row=>row.conta_azul_cost_center_id),centers);
+    await db.exec("reset role");
+    await q("update comprova.conta_azul_company_connections set status='reconnect_required' where company_id=$1",company);
+    await as(employee);
+    await assert.rejects(val("select comprova.submit_report($1)",routed),/conexão da Conta Azul precisa ser refeita/);
+    await db.exec("reset role");
+    await q("update comprova.conta_azul_company_connections set status='connected' where company_id=$1",company);
+    await as(employee);
+    assert.equal((await val("select comprova.submit_report($1)",routed)).status,"submitted");
   } finally { await db.close(); }
 });
 
