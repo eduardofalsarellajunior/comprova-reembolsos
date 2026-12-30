@@ -1,5 +1,11 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — teste de uma aprovação final no Conta Azul DEV
+
+- **Atualizado:** 2026-12-29 21:22 -03:00, Local/Windows, clone isolado e limpo na abertura; `codex/continuity=af615b4` e `main=e6c8b72` conferidas no GitHub. O operador autorizou um único relatório fictício no ERP temporário, sem baixa, envio automático ou produção.
+- **Inventário em leitura:** alias protegido de homologação aponta para o staging `dpl_5QQGnZeSCfP4WaxLj71n5rP3VfQB`, que tem consulta/envio manual fixados nos testes anteriores. O schema `comprova_homologacao` só tem controle de acesso, OAuth e vínculos; confirmou um registro conectado e vínculos salvos, mas não possui fluxo de relatórios/aprovação. Não há teste ao vivo de HML-0003 nesta sessão.
+- **Próxima ação exata:** com autorização para publicar apenas um Preview protegido de homologação, preparar aprovação de HML-0003 em PostgreSQL descartável com a regra versionada e executar uma única tentativa pelo OAuth DEV existente. Confirmar a identidade DEV e a ausência pelo ERP antes de enviar; depois confirmar uma única parcela aberta com saldo integral, nada pago e vencimento em D+7. Se a resposta for incerta, somente consultar. Não reaproveitar HML-0001 ou HML-0002, não mudar o schema compartilhado, não usar a trava/agenda de produção.
+
 ## Checkpoint atual — programar envio após aprovação, mantendo-o inativo
 
 - **Atualizado:** 2026-12-29 16:54 -03:00, Local/Windows, base `codex/continuity=774f264` confirmada via GitHub. Em leitura, o Itaú está salvo na conexão de produção e a fila financeira permanece ausente. Usuário autorizou programação e testes, não envio, ativação, baixa ou migração em produção.
