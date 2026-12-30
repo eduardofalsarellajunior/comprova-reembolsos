@@ -57,6 +57,9 @@ test("consulta do solicitante distingue falta real de fornecedor, homônimo, cad
   const row={id:id(8),email:"Owner@Example.Test",ativo:true};
   const result=(items,totalItems=items.length)=>classifyContaAzulSupplier({items,totalItems},email);
   assert.deepEqual(result([]),{kind:"missing"});
+  assert.deepEqual(result(null,0),{kind:"missing"});
+  assert.equal(result(null,1).kind,"unconfirmed");
+  assert.equal(classifyContaAzulSupplier({totalItems:0},email).kind,"unconfirmed");
   assert.deepEqual(result([row]),{kind:"found",id:id(8)});
   for (const items of [[row,{...row,id:id(9)}],[{...row,email:"outro@example.test"}],[{...row,ativo:false}]]) {
     assert.equal(result(items).kind,"unconfirmed");

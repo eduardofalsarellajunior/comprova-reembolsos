@@ -213,7 +213,7 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
       assert.equal(init.method,"GET");
       assert.equal(target.searchParams.get("emails"),"owner@example.test");
       assert.equal(target.searchParams.get("tipo_perfil"),"Fornecedor");
-      return Response.json(supplierMissing ? {items:[],totalItems:0} :
+      return Response.json(supplierMissing ? {items:null,totalItems:0} :
         {items:[{id:supplier,email:"owner@example.test",ativo:true}],totalItems:1});
     }
     if(target.pathname==="/v1/financeiro/contas-a-pagar"){

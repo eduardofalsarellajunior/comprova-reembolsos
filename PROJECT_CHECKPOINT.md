@@ -1,5 +1,15 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — homologar rateio, fornecedor e aviso
+
+- **Concluído — 2026-12-30 15:02 -03:00:** `dpl_7Swva9L7TQE3PjKrciHFAaJAfp4k` READY/staging no alias protegido, 23 fontes conferidas. API DEV confirmou fornecedor existente por e-mail exato e ausência para cadastro fictício. Diagnosticado que a resposta vazia tem `items:null,totalItems:0`; a correção reconhece só esse zero explícito e mantém incompletos/ambíguos bloqueados. Rateio 60/40 de R$ 16,07 resultou em R$ 9,64 para centro DEV e R$ 6,43 para centro fictício; dois projetos no mesmo centro consolidaram R$ 16,07. Capturado um aviso com destinatário fictício, sem entrega externa. 17 regressões em PostgreSQL descartável e TypeScript do Preview passaram. Produção confirmada no mesmo deployment, nenhum título, baixa, agenda, credencial ou migração.
+- **Próxima ação exata:** para verificar entrega real, cadastrar remetente/credencial de e-mail exclusivamente no Preview e usar um destinatário de teste autorizado. O Preview publicado só captura; não envia ao Resend. Nenhuma ativação do lançamento automático autorizada nesta tarefa.
+
+- **Primeira rodada ao vivo — 2026-12-30 14:59 -03:00:** Preview isolado `dpl_6zLSCSueSsYdGhmwdsZgsXy1PsWn` READY, 23 fontes comparadas. O teste confirmou R$ 9,64 e R$ 6,43 em rateio 60/40, consolidação de R$ 16,07 num único centro e um fornecedor existente por e-mail exato. Busca de e-mail fictício não confirmou ausência no formato retornado; o sistema bloqueou aviso e lançamento. Próxima ação: validar o formato vazio usando apenas tipo/lista/contagem (sem nome, dados de fornecedores ou credenciais) no staging de diagnóstico.
+
+- **2026-12-30 14:56 -03:00, Local/Windows, revisão `31dfd95`:** operador autorizou validação somente em homologação, sem produção, envio automático ou títulos financeiros. O Preview protegido anterior tem uma conta DEV fixada, um centro de custo e três fornecedores no catálogo. Não há Resend configurado no projeto de homologação; teste de aviso será capturado com endereço fictício, sem entrega externa.
+- **Em preparação:** pacote independente mantém o login do Preview e a verificação da empresa DEV. A ação de teste usa montagem real do rateio (um centro DEV e um segundo fictício), busca de fornecedores por GET e captura privada da mensagem. O pacote não tem operação de criação financeira ativa. Próxima ação exata: confirmar build, publicar apenas staging protegido, verificar o alias, e executar o teste autenticado. Não provisionar credenciais nem alterar cadastros do ERP.
+
 ## Checkpoint atual — centro de custo por relatório e aviso de fornecedor
 
 - **2026-12-30 11:34 -03:00, Local/Windows, base compartilhada `8c54719`:** nova decisão substitui a exigência de vínculos permanentes. O centro de custo é escolhido por projeto no próprio relatório; o fornecedor é sempre seu solicitante. Sem fornecedor localizado, avisa a Controladoria e mantém o título pendente. Nenhuma publicação na Vercel, migração remota, ativação, e-mail real ou lançamento.

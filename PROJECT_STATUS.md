@@ -2,6 +2,8 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
+**Conta Azul — rateio e fornecedor verificados no Preview protegido:** o caso de fornecedor ausente usa o formato vazio observado na API DEV. O aviso foi capturado com destinatário fictício, sem entrega externa; teste real de recebimento ainda depende de e-mail configurado somente no Preview. Produção sem nova implantação ou envio automático.
+
 **Conta Azul — regra em revisão de publicação (30/12/2026):** o centro de custo é selecionado por projeto ao montar o relatório. Fornecedor identificado pelo e-mail do solicitante no cadastro da equipe, sem vínculo global. Se não encontrado, o título fica pendente e a Controladoria recebe aviso quando o e-mail estiver habilitado. Código testado em isolamento; produção permanece na versão anterior com envio desligado.
 
 **Conta Azul — regra final de lançamento:** o fornecedor será o solicitante do reembolso; a conta financeira será sempre **Itaú - conta corrente**, e a categoria fixa **Reembolso de projetos**. Um título em aberto por relatório aprovado, vencimento em sete dias corridos após a aprovação e competência no mês do envio, substituindo a regra anterior de competência na aprovação. Decisão registrada, não ativada.

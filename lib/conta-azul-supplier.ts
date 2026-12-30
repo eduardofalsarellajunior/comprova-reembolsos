@@ -11,6 +11,10 @@ export function accountingEmail(value: unknown) {
 export function classifyContaAzulSupplier(raw: unknown, identity: string):
   { kind: "found"; id: string } | { kind: "missing" | "unconfirmed" } {
   const email = accountingEmail(identity);
+  // The live People API returns an explicit null collection for a complete,
+  // zero-row filtered search. Never infer absence without that exact zero.
+  if (email && raw && typeof raw === "object" && "items" in raw && "totalItems" in raw &&
+      raw.items === null && raw.totalItems === 0) return { kind: "missing" };
   if (!email || !raw || typeof raw !== "object" || !("items" in raw) || !("totalItems" in raw) ||
       !Array.isArray(raw.items) || !Number.isSafeInteger(raw.totalItems) || raw.totalItems !== raw.items.length) {
     return { kind: "unconfirmed" };
