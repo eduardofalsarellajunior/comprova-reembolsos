@@ -320,6 +320,44 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     assert.deepEqual(await targetedJob(routed),[{report_id:routed,days:7}]);
     assert.deepEqual(await targetedJob(report),[]);
     assert.deepEqual(await targetedJob(routed,"2999-01-01T00:00:00Z"),[]);
+
+    await db.exec("reset role");
+    await migration("20261231180954_comprova_onboarding_approval_and_projects.sql");
+    await as(employee);
+    await assert.rejects(q("select comprova.set_member_project_access($1,$2,'{}',true)",company,member),/Somente administradores/);
+    await assert.rejects(q("select comprova.provision_reimbursement_member($1,'restricted@example.test','admin',$2,true)",company,[ownerMember]),/Somente administradores/);
+    assert.ok((await q("select id from comprova.list_report_projects($1)",company)).rows.some(p=>p.id===availableProject),
+      "existing collaborators retain the active catalog until restricted");
+    assert.deepEqual((await q("select id from comprova.list_report_projects($1)",foreignCompany)).rows,[]);
+    await as(admin);
+    await q("select comprova.set_member_project_access($1,$2,$3,true)",company,member,[project]);
+    await assert.rejects(q("select comprova.set_member_project_access($1,$2,$3,false)",company,member,[foreignProject]),/projetos/);
+    const external = await val("select comprova.provision_reimbursement_member($1,'restricted@example.test','employee',$2,true)",company,[ownerMember]);
+    assert.equal(await val("select projects_restricted from comprova.company_members where id=$1",external),true);
+    await assert.rejects(q("select comprova.set_member_approvers($1,$2,$3::uuid[])",company,ownerMember,[approver]),/outro Administrador/);
+    await assert.rejects(q("select comprova.provision_reimbursement_member($1,'new-admin@example.test','admin',$2,true)",company,[approver]),/outro Administrador/);
+    assert.equal(await val("select count(*)::int from comprova.company_members where email='new-admin@example.test'"),0);
+    const peerAdmin = await val("select comprova.provision_reimbursement_member($1,'outsider@example.test','admin',$2,true)",company,[ownerMember]);
+    await as(outsider);
+    await q("select comprova.claim_company_invitations()");
+    assert.ok((await q("select id from comprova.list_report_projects($1)",company)).rows.some(p=>p.id===availableProject),
+      "administrators may use all active projects");
+    await as(employee);
+    assert.deepEqual((await q("select id from comprova.list_report_projects($1)",company)).rows,[{id:project}]);
+    await assert.rejects(createReport("BRL",availableProject),/projeto ativo|projeto disponível/);
+    assert.ok(await createReport("BRL",project));
+    await as(admin);
+    await q("select comprova.set_member_approvers($1,$2,$3::uuid[])",company,ownerMember,[peerAdmin]);
+    const adminReport = await val("insert into comprova.reports(owner_id,company_id,name,currency,project_id,payment_method_id) values($1,$2,'Admin QA','BRL',$3,$4) returning id",admin,company,project,corporate);
+    await manual(adminReport);
+    const adminFlow = await val("select comprova.submit_report($1)",adminReport);
+    await q("select comprova.update_company_member_assignment($1,$2,'approver',null,null)",company,peerAdmin);
+    await as(outsider);
+    await assert.rejects(q("select comprova.decide_report($1,'approve','',1,1)",adminFlow.approval_id),/Somente outro Administrador/);
+    await as(admin);
+    await q("select comprova.update_company_member_assignment($1,$2,'admin',null,null)",company,peerAdmin);
+    await as(outsider);
+    assert.equal((await val("select comprova.decide_report($1,'approve','',1,1)",adminFlow.approval_id)).status,"approved");
   } finally { await db.close(); }
 });
 

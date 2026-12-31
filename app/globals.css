@@ -128,6 +128,16 @@ footer p { margin:0; }
 .authCard>input:focus { outline:2px solid var(--lime); border-color:var(--green); }
 .authNotice { margin-top:15px; padding:11px 13px; border-radius:8px; background:#eef7f2; color:var(--green); font-size:12px; line-height:1.45; }
 .authSwitch { width:100%; margin-top:18px; border:0; background:transparent; color:var(--green); font-size:11px; font-weight:800; text-decoration:underline; }
+.authAccessCard { width:min(475px,100%); }
+.authAccessCard h2 { margin-top:22px; }
+.authAccessForm>input { width:100%; border:1px solid #bfc9c4; border-radius:9px; padding:13px; background:white; color:var(--ink); }
+.authAccessForm>input:focus-visible, .authSwitch:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+.authAccessForm small { display:block; color:var(--muted); padding-top:6px; line-height:1.45; }
+.authAccessForm .primary { width:100%; margin-top:18px; }
+.authAccessLinks { display:grid; justify-items:start; }
+.authAccessLinks .authSwitch, .authAccessCard>a.authSwitch { display:inline-block; width:auto; font-size:13px; }
+.authAccessCard .authAccessHint { margin:14px 0 0; }
+.authAccessCard .authNotice p { margin:6px 0 0; }
 .reportWorkspace { min-height:calc(100vh - 76px); }
 .reportGrid { max-width:1200px; margin:0 auto 22px; display:grid; grid-template-columns:1fr 1.25fr; gap:16px; }
 .reportCard { max-width:1200px; margin:0 auto 18px; padding:22px; border:1px solid #d9d9d2; border-radius:14px; background:white; box-shadow:0 14px 40px rgba(38,52,45,.05); }

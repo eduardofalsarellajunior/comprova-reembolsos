@@ -7,7 +7,7 @@ import { isTeamEmail, profileFields, teamRoleLabel, teamRoles, type MemberProfil
 import { MemberApprovalLinks, MemberProjectLinks } from "./project-settings";
 import styles from "./team-settings.module.css";
 
-type TeamMember = Member & { department_id?: string | null; job_title_id?: string | null };
+type TeamMember = Member & { department_id?: string | null; job_title_id?: string | null; projects_restricted?: boolean };
 type ProfileRow = Partial<MemberProfile> & { member_id: string };
 type Department = { id: string; name: string };
 type Job = { id: string; name: string; department_id: string };
@@ -19,14 +19,15 @@ const emptyProfile = (): MemberProfile => Object.fromEntries(profileFields.map((
 const fold = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 type NamedMember = Member & { display_name?: string | null };
 
-function RequiredApprovers({ members, value, onChange, disabled }: {
-  members: NamedMember[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean;
+function RequiredApprovers({ members, value, onChange, disabled, adminsOnly = false }: {
+  members: NamedMember[]; value: string[]; onChange: (ids: string[]) => void; disabled: boolean; adminsOnly?: boolean;
 }) {
-  const eligible = members.filter((member) => member.active && member.user_id && ["admin", "approver"].includes(member.role));
+  const eligible = members.filter((member) => member.active && member.user_id && (member.role === "admin" || (!adminsOnly && member.role === "approver")));
   const label = (member?: NamedMember) => member ? member.display_name || member.email : "Membro indisponível";
   return <fieldset className={styles.fields} disabled={disabled}>
     <legend>Responsáveis por aprovação (obrigatório)</legend>
     <p className="muted">Adicione na ordem em que devem aprovar.</p>
+    {adminsOnly && <p className="muted">Somente outro Administrador ativo pode aprovar os reembolsos deste membro.</p>}
     <label>Adicionar responsável<select value="" onChange={(event) => onChange([...value, event.target.value])}>
       <option value="" disabled>Selecione</option>
       {eligible.filter((member) => !value.includes(member.id)).map((member) => <option key={member.id} value={member.id}>{label(member)}</option>)}
@@ -106,7 +107,8 @@ function ProfileEditor({ companyId, member, profile, departments, jobs, ownerId,
     {notice && <p className={notice.error ? styles.error : styles.notice} role={notice.error ? "alert" : "status"}>{notice.message}</p>}
     <div className={styles.links}>
       <p className="muted">Primeiro salve o cadastro acima quando alterar o tipo de usuário. Os vínculos abaixo são salvos separadamente e não permitem autoaprovação.</p>
-      <MemberProjectLinks key={`${member.id}:projects:${savedVersion}`} companyId={companyId} memberId={member.id} editable={!busy} />
+      <MemberProjectLinks key={`${member.id}:projects:${savedVersion}`} companyId={companyId} memberId={member.id} editable={!busy}
+        restricted={member.role !== "admin" && !!member.projects_restricted} administrator={member.role === "admin"} onSaved={saved} />
       <MemberApprovalLinks key={`${member.id}:${member.role}:${member.active}:${savedVersion}`} companyId={companyId} memberId={member.id} members={members} editable={!busy} />
     </div>
   </dialog>;
@@ -180,6 +182,7 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
   const [approvers, setApprovers] = useState<string[]>([]);
+  const [restrictProjects, setRestrictProjects] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const pending = busy || externalBusy;
@@ -218,9 +221,12 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
     if (role === "admin" && !window.confirm("Cadastrar como Administrador, com acesso à gestão da empresa e aos dados pessoais e bancários da equipe?")) return;
     setBusy(true); setNotice(null);
     try {
-      const { data, error } = await supabase.rpc<string>("invite_company_member", { p_company_id: companyId, p_email: value, p_role: role, p_approver_ids: approvers });
+      const { data, error } = await supabase.rpc<string>("provision_reimbursement_member", {
+        p_company_id: companyId, p_email: value, p_role: role, p_approver_ids: approvers,
+        p_restrict_projects: role !== "admin" && restrictProjects,
+      });
       if (error || !data) throw new Error(error?.code === "22023" ? error.message : "Não foi possível cadastrar. Confira o e-mail, os responsáveis e suas permissões.");
-      setEmail(""); setRole(""); setApprovers([]); setAdding(false); setEditingId(data);
+      setEmail(""); setRole(""); setApprovers([]); setRestrictProjects(true); setAdding(false); setEditingId(data);
       setNotice({ message: "Acesso cadastrado. Complete os dados pessoais, bancários e vínculos. Nenhum convite por e-mail foi enviado." });
       try { await refresh(); }
       catch { setNotice({ message: "Acesso cadastrado, mas não foi possível recarregar a equipe. Use Atualizar para completar os dados; não cadastre o e-mail novamente.", error: true }); }
@@ -249,8 +255,10 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
     <header className={styles.heading}><div><h2>Membros de equipe</h2><p className="muted">Cadastro pessoal, dados bancários e permissões, exclusivos dos Administradores.</p></div><button type="button" className="dark" disabled={pending} onClick={() => setAdding((value) => !value)}>{adding ? "Cancelar cadastro" : "+ Novo membro"}</button></header>
     <Link href="/configuracoes?secao=responsaveis-aprovacao">Gerenciar responsáveis por aprovação</Link>
     {adding && <form onSubmit={(event) => void add(event)}>
-      <div className={styles.tools}><label>E-mail de acesso<input type="email" autoComplete="off" required maxLength={254} value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} /></label><label>Tipo de usuário (obrigatório)<select required value={role} disabled={pending} onChange={(event) => setRole(event.target.value)}><option value="" disabled>Selecione</option>{teamRoles.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}</select></label></div>
-      <RequiredApprovers members={linkMembers} value={approvers} onChange={setApprovers} disabled={pending} />
+      <p className="muted">Use o mesmo e-mail que a pessoa informou em <Link href="/criar-conta">Criar meu acesso</Link>. Salvar aqui não cria senha nem envia um convite.</p>
+      <div className={styles.tools}><label>E-mail de acesso<input type="email" autoComplete="off" required maxLength={254} value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)} /></label><label>Tipo de usuário (obrigatório)<select required value={role} disabled={pending} onChange={(event) => { const value = event.target.value; setRole(value); if (value === "admin") setApprovers((ids) => ids.filter((id) => members.some((member) => member.id === id && member.role === "admin"))); }}><option value="" disabled>Selecione</option>{teamRoles.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}</select></label></div>
+      {role && role !== "admin" && <label className={styles.check}><input type="checkbox" checked={restrictProjects} disabled={pending} onChange={(event) => setRestrictProjects(event.target.checked)} />Permitir lançamentos só nos projetos vinculados (recomendado para consultores externos)</label>}
+      <RequiredApprovers members={linkMembers} value={approvers} onChange={setApprovers} disabled={pending} adminsOnly={role === "admin"} />
       <button type="submit" disabled={pending || !isTeamEmail(email.trim()) || !role || !approvers.length}>Cadastrar acesso</button>
     </form>}
     <div className={styles.tools}><label>Pesquisar membros<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome, e-mail ou tipo" /></label><label>Situação<select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label><button type="button" disabled={pending} onClick={() => { void refresh().catch(() => setNotice({ message: "Não foi possível atualizar a equipe.", error: true })); }}>Atualizar</button></div>

@@ -205,24 +205,33 @@ export function ProjectSettings({ companyId, members, onChanged }: { companyId: 
 }
 export default ProjectSettings;
 
-export function MemberProjectLinks({ companyId, memberId, editable = false }: { companyId: string; memberId: string; editable?: boolean }) {
+export function MemberProjectLinks({ companyId, memberId, editable = false, restricted = false, administrator = false, onSaved }: {
+  companyId: string; memberId: string; editable?: boolean; restricted?: boolean; administrator?: boolean; onSaved?: () => Promise<void>;
+}) {
   const { projects, links, error, loading, reload } = useProjectDirectory(companyId, memberId);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [mode, setMode] = useState(restricted);
+  const [savedMode, setSavedMode] = useState(restricted);
+  const dirty = !!draft || mode !== savedMode;
   const ids = draft || links.map((link) => link.project_id);
   const list = projects.filter((project) => ids.includes(project.id) || (editable && project.active));
   async function save() {
-    if (!editable || loading || saving || !draft) return;
+    if (!editable || loading || saving || !dirty) return;
     setSaving(true); setNotice("");
     try {
-      const { error } = await supabase.rpc("set_member_projects", { p_company_id: companyId, p_member_id: memberId, p_project_ids: ids });
+      const { error } = await supabase.rpc("set_member_project_access", {
+        p_company_id: companyId, p_member_id: memberId, p_project_ids: ids, p_restricted: !administrator && mode,
+      });
       if (error) throw error;
-      setNotice("Projetos vinculados."); reload(); setDraft(null);
+      setNotice("Projetos vinculados."); reload(); setDraft(null); setSavedMode(mode);
+      await onSaved?.().catch(() => setNotice("Projetos salvos. Atualize a lista da equipe para ver a situação atual."));
     } catch { setNotice("Não foi possível alterar os projetos vinculados."); } finally { setSaving(false); }
   }
   return <section className={styles.memberSection}>
     <h3>Projetos vinculados</h3>
+    {!administrator && mode && !ids.length && !loading && <p className="muted">Sem projeto vinculado, este membro ainda não poderá lançar um relatório.</p>}
     {loading && <p className="muted">Carregando projetos…</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {!loading && !error && !list.length && <p className="muted">Sem projetos disponíveis.</p>}
@@ -230,7 +239,10 @@ export function MemberProjectLinks({ companyId, memberId, editable = false }: { 
       checked={ids.includes(project.id)} onChange={(e) => setDraft(changeSelection(ids, project.id, e.target.checked))} />
       <span>{project.name}{!project.active && " (inativo)"}</span>
     </label>)}</div>
-    {editable && <button type="button" className="settingsButton" onClick={save} disabled={saving || loading || !!error || !draft}>Salvar projetos vinculados</button>}
+    {administrator ? <p className="muted">Administradores podem lançar em todos os projetos ativos.</p>
+      : <label className={styles.check}><input type="checkbox" checked={mode} disabled={!editable || loading || saving}
+        onChange={(event) => setMode(event.target.checked)} />Permitir lançamentos só nos projetos vinculados</label>}
+    {editable && <button type="button" className="settingsButton" onClick={save} disabled={saving || loading || !!error || !dirty}>Salvar projetos vinculados</button>}
     {notice && <p role="status">{notice}</p>}
   </section>;
 }
@@ -246,11 +258,14 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
   const loading = snapshot.key !== key;
   const currentMember = members.find((member) => member.id === memberId);
   const canApprove = mayApprove(currentMember);
+  const adminsOnly = currentMember?.role === "admin";
+  const eligibleApprover = (member?: LinkMember) => mayApprove(member) && !!member?.user_id && (!adminsOnly || member.role === "admin");
   const current = {
     approvers: snapshot.rows.filter((row) => row.requester_member_id === memberId).sort((a, b) => a.position - b.position).map((row) => row.approver_member_id),
     requesters: snapshot.rows.filter((row) => row.approver_member_id === memberId).map((row) => row.requester_member_id),
   };
   const value = draft || current;
+  const invalidApprover = value.approvers.some((id) => !eligibleApprover(members.find((member) => member.id === id)));
   const otherMembers = members.filter((item) => item.id !== memberId && (!currentMember?.user_id || item.user_id !== currentMember.user_id))
     .sort((a, b) => shortName(a).localeCompare(shortName(b), "pt-BR"));
   const memberById = new Map(members.map((item) => [item.id, item]));
@@ -275,7 +290,7 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
     setDraft({ ...value, approvers });
   }
   async function save() {
-    if (!editable || !draft || saving || loading || snapshot.error || !value.approvers.length) return;
+    if (!editable || !draft || saving || loading || snapshot.error || !value.approvers.length || invalidApprover) return;
     setSaving(true); setNotice("");
     try {
       const args = {
@@ -296,6 +311,7 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
   return <section className={styles.memberSection}>
     <h3>Permissões de aprovação</h3>
     <p className="muted">Os novos relatórios seguem a ordem configurada. A aprovação em andamento mantém as etapas do envio.</p>
+    {adminsOnly && <p className="muted">Relatórios deste Administrador só podem ser aprovados por outro Administrador ativo.</p>}
     {loading && <p className="muted">Carregando aprovadores…</p>}
     {!loading && snapshot.error && <p role="alert" className={styles.error}>Não foi possível carregar os vínculos.</p>}
     {!loading && !snapshot.error && <div className={styles.approvalGrid}>
@@ -304,7 +320,7 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
         {!value.approvers.length && <p className="muted">Nenhum aprovador atribuído.</p>}
         <ol className={styles.approvalOrder}>{value.approvers.map((id, index) => {
           const member = memberById.get(id);
-          return <li key={id}><span>{member ? shortName(member) : "Membro"}{!mayApprove(member) ? " (não pode aprovar)" : !member?.user_id ? " (primeiro acesso pendente)" : ""}</span>
+          return <li key={id}><span>{member ? shortName(member) : "Membro"}{!eligibleApprover(member) ? " (não pode aprovar este membro)" : ""}</span>
             {editable && <div>
               <button type="button" className="settingsButton" disabled={saving || index === 0} onClick={() => move(index, index - 1)} aria-label={`Subir etapa ${index + 1}`}>↑</button>
               <button type="button" className="settingsButton" disabled={saving || index === value.approvers.length - 1} onClick={() => move(index, index + 1)} aria-label={`Descer etapa ${index + 1}`}>↓</button>
@@ -315,7 +331,7 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
         {editable && <label>Adicionar aprovador<select
           value="" disabled={saving}
           onChange={(e) => setDraft({ ...value, approvers: changeSelection(value.approvers, e.target.value, true) })}
-        ><option value="" disabled>Selecione</option>{otherMembers.filter((item) => mayApprove(item) && item.user_id && !value.approvers.includes(item.id)).map((member) => (
+        ><option value="" disabled>Selecione</option>{otherMembers.filter((item) => eligibleApprover(item) && !value.approvers.includes(item.id)).map((member) => (
           <option value={member.id} key={member.id}>{shortName(member)}</option>
         ))}</select></label>}
       </div>
@@ -323,15 +339,15 @@ export function MemberApprovalLinks({ companyId, members, memberId, editable = f
         <h4>De quem este membro pode aprovar relatórios</h4>
         {!canApprove && <p className="muted">Só Administradores e Intermediários ativos podem receber novas atribuições.</p>}
         <div className={styles.checkList}>
-          {otherMembers.filter((item) => value.requesters.includes(item.id) || (editable && canApprove && item.active)).map((member) => (
-            <label key={member.id} className={styles.check}><input type="checkbox" checked={value.requesters.includes(member.id)} disabled={!editable || saving || (!canApprove && !value.requesters.includes(member.id))}
+          {otherMembers.filter((item) => value.requesters.includes(item.id) || (editable && canApprove && item.active && (item.role !== "admin" || adminsOnly))).map((member) => (
+            <label key={member.id} className={styles.check}><input type="checkbox" checked={value.requesters.includes(member.id)} disabled={!editable || saving || ((!canApprove || (member.role === "admin" && !adminsOnly)) && !value.requesters.includes(member.id))}
               onChange={(e) => setDraft({ ...value, requesters: changeSelection(value.requesters, member.id, e.target.checked) })} />{shortName(member)}{!member.active && " (inativo)"}</label>
           ))}
         </div>
         {!value.requesters.length && <p className="muted">Nenhum solicitante atribuído.</p>}
       </div>}
     </div>}
-    {editable && <button type="button" className="settingsButton" disabled={loading || snapshot.error || saving || !draft || !value.approvers.length} onClick={save}>Salvar permissões de aprovação</button>}
+    {editable && <button type="button" className="settingsButton" disabled={loading || snapshot.error || saving || !draft || !value.approvers.length || invalidApprover} onClick={save}>Salvar permissões de aprovação</button>}
     {notice && <p role="status">{notice}</p>}
   </section>;
 }

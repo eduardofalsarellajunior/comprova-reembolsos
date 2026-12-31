@@ -1,13 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/workspace-browser";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState<"password" | "office" | null>(null);
@@ -27,16 +27,12 @@ export default function LoginPage() {
     setBusy("password");
     setNotice("");
     try {
-      if (mode === "login") {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw new Error(error.message === "Invalid login credentials" ? "E-mail ou senha incorretos." : error.message);
-        if (data.user) router.replace("/relatorios");
-      } else {
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
-        if (error) throw error;
-        if (data.session && data.user) router.replace("/relatorios");
-        else setNotice("Cadastro realizado. Confira seu e-mail para confirmar a conta e depois entre no sistema.");
-      }
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      if (error) throw new Error(error.code === "email_not_confirmed"
+        ? "Confirme o e-mail antes de entrar. Confira a caixa de entrada e o spam."
+        : error.code === "invalid_credentials" ? "E-mail ou senha incorretos. Se não souber a senha, use Esqueci minha senha."
+        : "Não foi possível entrar agora. Tente novamente em instantes.");
+      if (data.user) router.replace("/relatorios");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível autenticar. Tente novamente.");
     } finally {
@@ -69,8 +65,8 @@ export default function LoginPage() {
       </section>
       <form className="authCard" onSubmit={authenticate}>
         <Image src="/inepad-reembolso/logo.png" alt="INEPAD Reembolso" width={224} height={96} style={{ width: "min(224px, 100%)", height: "auto" }} unoptimized />
-        <h2>{mode === "login" ? "Entrar no sistema" : "Criar minha conta"}</h2>
-        <p>{mode === "login" ? "Use seu acesso corporativo ou entre com e-mail e senha." : "Seu histórico ficará vinculado a esta conta."}</p>
+        <h2>Entrar no sistema</h2>
+        <p>Entre com seu e-mail e senha ou use o Office 365, se tiver uma conta corporativa.</p>
         <button type="button" className="officeButton" onClick={signInWithOffice365} disabled={busy !== null}>
           <span className="officeLogo" aria-hidden="true">▦</span>
           {busy === "office" ? "Abrindo Office 365…" : "Entrar com Office 365"}
@@ -79,12 +75,13 @@ export default function LoginPage() {
         <label htmlFor="email">E-mail</label>
         <input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" />
         <label htmlFor="password">Senha</label>
-        <input id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} autoComplete={mode === "login" ? "current-password" : "new-password"} />
-        <button className="primary" disabled={busy !== null}>{busy === "password" ? "Aguarde…" : mode === "login" ? "Entrar" : "Criar conta"}<span aria-hidden="true">→</span></button>
+        <input id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" />
+        <button className="primary" disabled={busy !== null}>{busy === "password" ? "Aguarde…" : "Entrar"}<span aria-hidden="true">→</span></button>
         {notice && <div className="authNotice" role="status">{notice}</div>}
-        <button type="button" className="authSwitch" disabled={busy !== null} onClick={() => { setMode(mode === "login" ? "signup" : "login"); setNotice(""); }}>
-          {mode === "login" ? "Primeiro acesso? Criar uma conta" : "Já tenho conta — entrar"}
-        </button>
+        <div className="authAccessLinks">
+          <Link className="authSwitch" href="/criar-conta">Primeiro acesso? Criar uma conta</Link>
+          <Link className="authSwitch" href="/recuperar-senha">Esqueci minha senha</Link>
+        </div>
       </form>
     </main>
   );

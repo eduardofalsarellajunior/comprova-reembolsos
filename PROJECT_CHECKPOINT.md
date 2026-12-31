@@ -1,5 +1,12 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — cadastro externo e liberação de acesso
+
+- **2026-12-31 15:14 -03:00, Local/Windows, base `c9586b2`:** usuário pediu revisão do primeiro acesso, vínculo de projetos pelo administrador e aprovação de Administrador por outro Administrador. Lia-se antes uma mensagem de confirmar e-mail mesmo para acesso já existente; a senha não pode ser presumida a partir do registro Auth. Sem reset, mensagem real, publicação ou mudança no Supabase nesta tarefa.
+- **Em preparação:** telas separadas de cadastro/recuperação, indicação pós-login de vínculo pendente, opção de limitar novos não administradores aos projetos vinculados, administradores com todos os projetos ativos, e regra administrativa no banco para atribuição, submissão e decisão sem autoaprovação. Migration local `20261231180954`. Alterações em login, equipe, projetos e lista de projetos do relatório.
+- **2026-12-31 15:19 -03:00 — verificado:** 48 testes automatizados passaram; TypeScript/build (30/30 páginas), lint dos arquivos alterados e navegação local com Auth/REST simulados passaram. O navegador testou senhas diferentes, mensagem neutra de cadastro, reenvio, recuperação PKCE, bloqueio direto sem link e troca de senha simulada. Primeira rodada falhou porque o servidor fictício não permitia PUT no preflight; corrigido e repetido com sucesso. Banco descartável comprovou restrição de projetos e decisão de Administrador recusada após demissão do aprovador para Intermediário.
+- **Próxima ação exata:** transferir este snapshot na continuidade. Após autorização, conferir a entrega do Auth em homologação com endereço de teste, permitir o retorno exato para `/redefinir-senha`, testar o fluxo de liberação e somente depois combinar produção e a migration do schema `comprova`. Não enviar e-mail ou alterar o acesso real durante este checkpoint.
+
 ## Checkpoint atual — publicar responsáveis e liberar novas aprovações
 
 - **2026-12-30 21:13 -03:00, Local/Windows:** autorização específica para produção com corte, sem relatórios antigos, duplicação ou baixa. Base GitHub `codex/continuity=1657357`, `main=e6c8b72`. Produção ainda em `dpl_EfbYWSwcXRx9ze5jrxGFJgHc8PT4`. Inventário em leitura confirmou conexão e mapeamento Itaú únicos, categoria fixa única, 259 centros no último catálogo, e fila financeira ausente. Token de acesso expirado; a rotina existente renova e reconfirma a identidade antes de qualquer escrita. Sem provedor de e-mail configurado na Vercel.

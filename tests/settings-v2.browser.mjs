@@ -70,6 +70,7 @@ const exp = Math.floor(Date.now() / 1000) + 3600;
 const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: userId, exp, role: "authenticated", aud: "authenticated" })}.fixture`;
 const auth = { access_token: token, refresh_token: "offline-fixture-refresh", expires_in: 3600, expires_at: exp, token_type: "bearer", user };
 const routesSeen = new Set();
+const accessRequests = [];
 const rpcCalls = [];
 const mapRequests = [];
 let geoQuotaExhausted = false;
@@ -150,7 +151,12 @@ function simulateRpc(name, args) {
   }
   // Persist the two administrative link editors independently of React state.
   // This is only the synthetic contract, not a replacement for SQL/RLS tests.
-  if (name === "set_member_projects") {
+  if (name === "list_report_projects") {
+    const member = rest.company_members.find((row) => row.company_id === args.p_company_id && row.user_id === user.id && row.active);
+    return member ? rest.projects.filter((p) => p.company_id === args.p_company_id && p.active &&
+      (member.role === "admin" || !member.projects_restricted || rest.project_members.some((link) => link.project_id === p.id && link.member_id === member.id))) : [];
+  }
+  if (name === "set_member_project_access") {
     const ids = [...new Set(args.p_project_ids || [])];
     assert.equal(args.p_company_id, companyId);
     assert.ok(rest.company_members.some((member) => member.id === args.p_member_id));
@@ -159,6 +165,8 @@ function simulateRpc(name, args) {
       ...rest.project_members.filter((link) => link.member_id !== args.p_member_id),
       ...ids.map((project_id) => ({ company_id: companyId, project_id, member_id: args.p_member_id })),
     ];
+    const member = rest.company_members.find((row) => row.id === args.p_member_id);
+    member.projects_restricted = args.p_restricted && member.role !== "admin";
     return null;
   }
   if (name === "set_member_approvers") {
@@ -205,7 +213,7 @@ const mock = createServer(async (req, res) => {
   const pathname = url.pathname;
   routesSeen.add(`${req.method} ${pathname}`);
   res.setHeader("access-control-allow-origin", "*");
-  res.setHeader("access-control-allow-methods", "GET, HEAD, POST, PATCH, OPTIONS");
+  res.setHeader("access-control-allow-methods", "GET, HEAD, POST, PUT, PATCH, OPTIONS");
   res.setHeader("access-control-allow-headers", req.headers["access-control-request-headers"] || "*");
   res.setHeader("access-control-expose-headers", "content-range");
   res.setHeader("content-type", "application/json");
@@ -228,8 +236,28 @@ const mock = createServer(async (req, res) => {
     if (pathname.startsWith("/mock-geoapify/v1/tile/osm-bright/")) {
       res.writeHead(200, { "content-type": "image/png" }).end(testMapTile); return;
     }
-    if (pathname === "/auth/v1/token") { await readJson(req); res.end(JSON.stringify(auth)); return; }
-    if (pathname === "/auth/v1/user") { res.end(JSON.stringify(user)); return; }
+    if (pathname === "/auth/v1/token") {
+      const body = await readJson(req);
+      if (url.searchParams.get("grant_type") === "pkce") {
+        assert.equal(body.auth_code, "offline-recovery-code");
+        assert.ok(body.code_verifier);
+      }
+      res.end(JSON.stringify(auth)); return;
+    }
+    if (["/auth/v1/signup", "/auth/v1/recover", "/auth/v1/resend"].includes(pathname)) {
+      const body = await readJson(req);
+      accessRequests.push({ pathname, email: body.email, type: body.type, redirectTo: url.searchParams.get("redirect_to") });
+      res.end(JSON.stringify(pathname.endsWith("/signup") ? { ...user, email: body.email, identities: [] } : {})); return;
+    }
+    if (pathname === "/auth/v1/logout") { res.writeHead(204).end(); return; }
+    if (pathname === "/auth/v1/user") {
+      if (req.method === "PUT") {
+        const body = await readJson(req);
+        assert.equal(body.password, "nova-senha-ficticia-123");
+        accessRequests.push({ pathname, changed: true });
+      }
+      res.end(JSON.stringify(user)); return;
+    }
     if (pathname.startsWith("/rest/v1/rpc/")) {
       const name = pathname.split("/").at(-1);
       const args = await readJson(req);
@@ -425,6 +453,41 @@ try {
   assert.deepEqual(await (await geoEndpoint({ action: "status" }, true)).json(), { configured: true });
   assert.equal((await geoEndpoint({ action: "search", query: "AB" }, true)).status, 400);
   assert.equal((await fetch(origin + "/api/maps/geoapify?z=18&x=300000&y=0", { headers: { Authorization: `Bearer ${token}` } })).status, 400);
+  await cmd("Page.navigate", { url: origin + "/criar-conta" });
+  await waitFor(() => present("#access-password-repeat"), "tela de cadastro sem Office 365");
+  await waitFor(() => evaluate("Object.keys(document.querySelector('#access-email')).some((key) => key.startsWith('__reactProps$') && typeof document.querySelector('#access-email')[key].onChange === 'function')"), "cadastro carregado");
+  await fill("#access-email", "consultor@example.test");
+  await fill("#access-password", "senha-ficticia-123");
+  await fill("#access-password-repeat", "senha-ficticia-diferente");
+  await click(".authAccessForm button[type='submit']");
+  await waitFor(() => bodyIncludes("As senhas não coincidem"), "senhas diferentes bloqueadas");
+  assert.equal(accessRequests.length, 0);
+  await fill("#access-password-repeat", "senha-ficticia-123");
+  await click(".authAccessForm button[type='submit']");
+  await waitFor(() => bodyIncludes("Próximo passo: verifique seu e-mail"), "orientação neutra após cadastro");
+  assert.deepEqual(accessRequests.at(-1), { pathname: "/auth/v1/signup", email: "consultor@example.test", type: undefined, redirectTo: origin });
+  await clickText("button", "Reenviar confirmação");
+  await waitFor(() => bodyIncludes("Se a confirmação estiver pendente"), "confirmação reenviada pelo mock");
+  assert.equal(accessRequests.at(-1).pathname, "/auth/v1/resend");
+
+  await cmd("Page.navigate", { url: origin + "/recuperar-senha" });
+  await waitFor(() => evaluate("Object.keys(document.querySelector('#recovery-email')).some((key) => key.startsWith('__reactProps$') && typeof document.querySelector('#recovery-email')[key].onChange === 'function')"), "recuperação carregada");
+  await fill("#recovery-email", "consultor@example.test");
+  await click(".authAccessForm button[type='submit']");
+  await waitFor(() => bodyIncludes("você receberá um link"), "instruções de recuperação");
+  assert.equal(accessRequests.at(-1).pathname, "/auth/v1/recover");
+  assert.equal(accessRequests.at(-1).redirectTo, origin + "/redefinir-senha");
+  await cmd("Page.navigate", { url: origin + "/redefinir-senha" });
+  await waitFor(() => bodyIncludes("já expirou"), "redefinição sem link não concede acesso");
+  assert.equal(await present("#access-password"), false);
+  await cmd("Page.navigate", { url: origin + "/redefinir-senha?code=offline-recovery-code" });
+  await waitFor(() => present("#access-password-repeat"), "PKCE de recuperação libera formulário");
+  await fill("#access-password", "nova-senha-ficticia-123");
+  await fill("#access-password-repeat", "nova-senha-ficticia-123");
+  await click(".authAccessForm button[type='submit']");
+  await waitFor(() => bodyIncludes("Senha atualizada"), "redefinição confirmada no mock");
+  assert.equal(accessRequests.filter((request) => request.changed).length, 1);
+
   await cmd("Page.navigate", { url: origin + "/login" });
   await waitFor(() => present('input[type="password"]'), "login fictício");
   await waitFor(() => evaluate("Object.keys(document.querySelector('input[type=email]')).some((key) => key.startsWith('__reactProps$') && typeof document.querySelector('input[type=email]')[key].onChange === 'function')"), "hidratação do formulário de login");
@@ -506,14 +569,14 @@ try {
   await evaluate(`(${projectLinks}).querySelector('input').click()`);
   await clickText("dialog button", "Salvar projetos vinculados");
   await waitFor(() => bodyIncludes("Projetos vinculados."), "remoção de projeto persistida");
-  assert.deepEqual(rpcCalls.filter((call) => call.name === "set_member_projects").at(-1).args.p_project_ids, []);
+  assert.deepEqual(rpcCalls.filter((call) => call.name === "set_member_project_access").at(-1).args.p_project_ids, []);
   assert.equal(rest.project_members.some((link) => link.member_id === employeeId), false);
   await reopenMember("normal@example.test");
   assert.deepEqual(await checkedProjects(), []);
   await evaluate(`(${projectLinks}).querySelector('input').click()`);
   await clickText("dialog button", "Salvar projetos vinculados");
   await waitFor(() => bodyIncludes("Projetos vinculados."), "restauração de projeto persistida");
-  assert.deepEqual(rpcCalls.filter((call) => call.name === "set_member_projects").at(-1).args.p_project_ids, [projectId]);
+  assert.deepEqual(rpcCalls.filter((call) => call.name === "set_member_project_access").at(-1).args.p_project_ids, [projectId]);
   await reopenMember("normal@example.test");
   assert.deepEqual(await checkedProjects(), ["Projeto fictício ativo"]);
 
@@ -531,22 +594,22 @@ try {
   await reopenMember("normal@example.test");
   assert.deepEqual(await orderedApprovers(), [adminName, "Pessoa fictícia Intermediária"]);
 
-  // Edit the inverse direction: remove Normal from this approver's requesters
-  // and add Admin. The unrelated Normal -> Admin link must remain untouched.
+  // An intermediary may manage the inverse Normal link, but cannot become
+  // the approver of an administrator. The unrelated Normal -> Admin link remains.
   await reopenMember("intermediario@example.test");
   assert.deepEqual(await checkedRequesters(), ["Pessoa fictícia Normal"]);
   assert.deepEqual(await evaluate(`Array.from((${approvalLinks}).querySelector('select').options).map((option) => option.value).filter(Boolean)`), [userId], "Normal e o próprio Intermediário não aparecem como aprovadores elegíveis.");
   await fillLabel("Adicionar aprovador", userId, "document.querySelector('dialog')");
   assert.equal(await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).some((label) => label.textContent.includes('Pessoa fictícia Intermediária'))`), false, "Sem autoaprovação também na direção dos solicitantes.");
   await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).find((label) => label.textContent.includes('Pessoa fictícia Normal')).querySelector('input').click()`);
-  await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).find((label) => label.textContent.includes('Pessoa fictícia Admin')).querySelector('input').click()`);
+  assert.equal(await evaluate(`Array.from((${requesterLinks}).querySelectorAll('label')).some((label) => label.textContent.includes('Pessoa fictícia Admin'))`), false);
   await clickText("dialog button", "Salvar permissões de aprovação");
   await waitFor(() => bodyIncludes("Vínculos de aprovação salvos."), "solicitantes persistidos");
-  assert.deepEqual(rpcCalls.filter((call) => call.name === "set_member_approvers").at(-1).args.p_requester_ids, [userId]);
+  assert.deepEqual(rpcCalls.filter((call) => call.name === "set_member_approvers").at(-1).args.p_requester_ids, []);
   assert.deepEqual(persistedApprovers(employeeId), [[userId, 1]]);
-  assert.deepEqual(persistedApprovers(userId), [[approverId, 1]]);
+  assert.deepEqual(persistedApprovers(userId), []);
   await reopenMember("intermediario@example.test");
-  assert.deepEqual(await checkedRequesters(), [adminName]);
+  assert.deepEqual(await checkedRequesters(), []);
   await reopenMember("normal@example.test");
   assert.deepEqual(await orderedApprovers(), [adminName], "Remover solicitante na tela inversa deve refletir na tela dele após recarga.");
 
@@ -557,7 +620,7 @@ try {
   await clickText("dialog button", "Salvar permissões de aprovação");
   await waitFor(() => bodyIncludes("Vínculos de aprovação salvos."), "solicitante restaurado");
   assert.deepEqual(persistedApprovers(employeeId), [[userId, 1], [approverId, 2]]);
-  assert.deepEqual(persistedApprovers(userId), [[approverId, 1]], "O último responsável do Administrador é preservado.");
+  assert.deepEqual(persistedApprovers(userId), [], "Um Intermediário não pode aprovar o Administrador.");
   assert.equal(rest.member_approvers.some((link) => link.requester_member_id === link.approver_member_id), false);
   await reopenMember("normal@example.test");
   assert.deepEqual(await orderedApprovers(), [adminName, "Pessoa fictícia Intermediária"]);

@@ -52,10 +52,13 @@ test("INEPAD Reembolso abre em Relatórios e mantém as operações autenticadas
   assert.equal(logo.status, 200, "A marca INEPAD Reembolso deve estar disponível");
   assert.match(logo.headers.get("content-type") || "", /^image\/png\b/);
 
-  for (const [path, marker] of [["/configuracoes", /Carregando configurações/], ["/relatorios", /Carregando relatórios/], ["/aprovacoes", /Carregando aprovações/]]) {
+  for (const [path, marker] of [["/configuracoes", /Carregando configurações/], ["/relatorios", /Carregando relatórios/], ["/aprovacoes", /Carregando aprovações/],
+    ["/criar-conta", /Criar meu acesso/], ["/recuperar-senha", /Recuperar minha senha/], ["/redefinir-senha", /Definir nova senha/]]) {
     const page = await fetch(base + path);
     assert.equal(page.status, 200, path);
-    assert.match(await page.text(), marker, path);
+    const html = await page.text();
+    assert.match(html, marker, path);
+    if (path === "/redefinir-senha") assert.doesNotMatch(html, /id="access-password"/, "a senha só aparece com sessão de recuperação");
   }
   const id = "00000000-0000-4000-8000-000000000001";
   for (const [method, path] of [
