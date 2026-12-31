@@ -1,5 +1,11 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — publicar primeiro acesso e recuperar senha
+
+- **2026-12-31 18:50 -03:00, Local/Windows, base `6c45386`:** usuário autorizou publicação e validação real de recuperação por e-mail. Produção ainda em `dpl_6B3CGFGZj2bAX4jkfLsJmp7dcoBk`; a migration de cadastro não está aplicada. Confirmou-se vínculo ativo com conta Auth já confirmada, sem recuperar credenciais. Não há etapa em andamento que precise ser redistribuída por causa da nova regra de Administrador. Conta Azul ativa e fora do escopo.
+- **Concluído nesta sessão:** migration remota `20261231215057` (fonte `20261231180954`) aplicada só no schema `comprova`. Três proteções de aprovadores conferidas; usuário anônimo não pode cadastrar membros; Conta Azul continuou ativa. Deploy `dpl_4Xe52nRUGE2xkf6AFgWw1qxoqtSU` READY no domínio oficial, 107 hashes conferidos. Login, cadastro, recuperação, nova senha e Configurações HTTP 200; sem formulário de nova senha quando não há link; recorte de logs sem erros.
+- **Próxima ação exata — não concluída:** administrador confere em Authentication → URL Configuration se `https://comprova-reembolsos.vercel.app/redefinir-senha` está em Redirect URLs; se faltar, acrescentar apenas essa URL, preservando os outros ajustes. O titular solicita recuperação em `/recuperar-senha` e abre no mesmo navegador. Confirmar recebimento e abertura sem pedir link, código ou senha. O acesso ao painel pelo navegador não inicializou; não houve alteração no Auth, disparo real, confirmação de entrega ou redefinição nesta sessão.
+
 ## Checkpoint atual — cadastro externo e liberação de acesso
 
 - **2026-12-31 15:14 -03:00, Local/Windows, base `c9586b2`:** usuário pediu revisão do primeiro acesso, vínculo de projetos pelo administrador e aprovação de Administrador por outro Administrador. Lia-se antes uma mensagem de confirmar e-mail mesmo para acesso já existente; a senha não pode ser presumida a partir do registro Auth. Sem reset, mensagem real, publicação ou mudança no Supabase nesta tarefa.
