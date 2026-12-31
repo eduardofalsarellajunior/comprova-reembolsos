@@ -18,7 +18,8 @@ async function seed(db) {
       create table comprova.payment_methods(id uuid primary key,company_id uuid,reimbursable boolean);
       create table comprova.projects(id uuid primary key,company_id uuid,name text,active boolean);
       create table comprova.reports(id uuid primary key,company_id uuid,owner_id uuid,currency text,
-        payment_method_id uuid,status text,approved_at timestamptz,total_amount numeric,report_code text,name text);
+        payment_method_id uuid,status text,approved_at timestamptz,total_amount numeric,report_code text,name text,
+        created_at timestamptz not null default now());
       create table comprova.report_projects(report_id uuid, project_id uuid, allocation_percentage numeric, position smallint);
       create table comprova.approval_instances(id uuid primary key, report_id uuid,status text,decided_by uuid,attempt int,current_step int);
       create table comprova.approval_decisions(instance_id uuid,attempt int,step_order int,approver_user_id uuid,decision text);
@@ -30,7 +31,7 @@ async function seed(db) {
       insert into comprova.company_members values ('${id(13)}','${company}','${owner}','owner@example.test',true);
       insert into comprova.payment_methods values ('${payment}','${company}',true);
       insert into comprova.projects values ('${project}','${company}','Projeto QA',true);
-      insert into comprova.reports values
+      insert into comprova.reports(id,company_id,owner_id,currency,payment_method_id,status,approved_at,total_amount,report_code,name) values
         ('${report}','${company}','${owner}','BRL','${payment}','submitted',null,16.07,'INP-7','QA');
       insert into comprova.report_projects values ('${report}','${project}',100,0);
       insert into comprova.approval_instances values ('${approval}','${report}','pending','${approver}',1,2);
@@ -42,10 +43,28 @@ async function seed(db) {
     await db.exec(await load("20261217005054_comprova_conta_azul_approval_outbox.sql"));
     await db.exec(await load("20261229195130_comprova_conta_azul_payable_dispatch_guard.sql"));
     await db.exec(await load("20261230142505_comprova_conta_azul_report_routing.sql"));
+    await db.exec(await load("20261231001141_comprova_conta_azul_production_cutoff.sql"));
+    await db.query("insert into comprova.conta_azul_automation_activation(company_id,starts_at) values ($1,now()-interval '2 hours')",[company]);
     await db.query("update comprova.report_projects set conta_azul_cost_center_id=$1,conta_azul_erp_company='123'",[cost]);
 }
 
 const approve = db => db.exec("update comprova.approval_instances set status='approved'; update comprova.reports set status='approved', approved_at=date_trunc('second',now());");
+
+test("a ativação só enfileira relatórios criados e aprovados depois do corte, sem retroagir", async () => {
+  for (const scenario of ["absent","old_report","old_approval","new_report"]) {
+    const db = new PGlite();
+    try {
+      await seed(db);
+      if (scenario === "absent") await db.exec("delete from comprova.conta_azul_automation_activation");
+      if (scenario === "old_report") await db.exec("update comprova.reports set created_at=now()-interval '1 day'");
+      if (scenario === "old_approval") {
+        await db.exec("update comprova.approval_instances set status='approved'; update comprova.reports set status='approved',approved_at=now()-interval '1 day'");
+      } else await approve(db);
+      const { rows } = await db.query("select count(*)::int as count from comprova.conta_azul_payable_outbox");
+      assert.equal(rows[0].count,scenario === "new_report" ? 1 : 0,scenario);
+    } finally { await db.close(); }
+  }
+});
 
 test("final approval creates one eligible item; private durable attempt cannot be reused or deleted", async () => {
   const db = new PGlite();
@@ -123,7 +142,7 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
       from(tableName) {
         let update, filters={};
         const chain={
-          select(columns) { assert.equal(columns,tableName==="company_members"?"email":"financial_account_id,updated_at"); return chain; },
+          select(columns) { assert.equal(columns,tableName==="company_members"?"email":tableName==="conta_azul_automation_activation"?"starts_at":"financial_account_id,updated_at"); return chain; },
           update(values){ update=values; return chain; },
           eq(k,v) {
             filters[k]=v;
@@ -134,6 +153,11 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
             return chain;
           },
           async maybeSingle() {
+            if (tableName==="conta_azul_automation_activation") {
+              const {rows}=await db.query("select starts_at from comprova.conta_azul_automation_activation where company_id=$1 and enabled=$2",
+                [filters.company_id,filters.enabled]);
+              return {data:rows[0]??null,error:null};
+            }
             if (tableName==="company_members") {
               const {rows}=await db.query("select email from comprova.company_members where company_id=$1 and user_id=$2 and active",
                 [filters.company_id,filters.user_id]);

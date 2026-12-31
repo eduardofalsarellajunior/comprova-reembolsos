@@ -38,6 +38,11 @@ export async function consumeOneApprovedReimbursement(gate: { companyId: string;
   const started = Date.now();
   const admin = createAdminSupabase();
   if (!admin) return "not_configured";
+  const { data: activation, error: activationError } = await admin.from("conta_azul_automation_activation")
+    .select("starts_at").eq("company_id", gate.companyId).eq("enabled", true).maybeSingle();
+  const cutoff = Date.parse(activation?.starts_at ?? "");
+  if (activationError || !Number.isFinite(cutoff) || cutoff > started) return "disabled";
+  gate = { ...gate, after: cutoff > Date.parse(gate.after) ? activation.starts_at : gate.after };
   const lease = await claimCatalog(admin, gate.companyId);
   if (!lease?.connection.external_company_id || !lease.connection.catalog_at ||
       !hasCompleteContaAzulCatalog(lease.connection.catalog)) {

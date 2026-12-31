@@ -8,7 +8,7 @@ import { ContaAzulMappingForm, type MappingCatalog, type MappingDraft, type Mapp
 
 type Status = { configured: boolean; hasCnpj: boolean;
   connection: { status: "disconnected" | "connected" | "reconnect_required"; name: string | null } | null;
-  catalog: Catalog | null; catalogAt: string | null };
+  catalog: Catalog | null; catalogAt: string | null; automaticSince?: string | null };
 const root = "/api/integrations/conta-azul";
 const callbacks: Record<string, string> = {
   conectado: "Empresa autorizada. Você já pode consultar os cadastros do ERP.",
@@ -23,7 +23,7 @@ const getStatus = (companyId: string, signal?: AbortSignal) =>
 
 type ConnectedSnapshot = MappingSnapshot & { catalog: MappingCatalog; connectionRevision: string };
 
-function ConnectedMappings({ companyId }: { companyId: string }) {
+function ConnectedMappings({ companyId, automatic }: { companyId: string; automatic: boolean }) {
   const [snapshot, setSnapshot] = useState<ConnectedSnapshot>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -47,7 +47,7 @@ function ConnectedMappings({ companyId }: { companyId: string }) {
     <button type="button" className="settingsButton" onClick={() => { setError(""); setAttempt((current) => current + 1); }}>Tentar carregar vínculos novamente</button>
   </div>;
   if (!snapshot) return <p role="status">Carregando vínculos do Conta Azul…</p>;
-  return <ContaAzulMappingForm catalog={snapshot.catalog} snapshot={snapshot} onSave={save} accountOnly />;
+  return <ContaAzulMappingForm catalog={snapshot.catalog} snapshot={snapshot} onSave={save} accountOnly automatic={automatic} />;
 }
 
 export default function ContaAzulSettings({ companyId }: { companyId: string }) {
@@ -94,7 +94,9 @@ export default function ContaAzulSettings({ companyId }: { companyId: string }) 
   const labels = { categories: "Categorias de despesa", projects: "Centros de custo", financialAccounts: "Contas financeiras", suppliers: "Fornecedores" };
   return <article className="settingsRecord">
     <div className="settingsRecordHeading"><div><strong>Conta Azul</strong>
-      <p>Consulta de cadastros e configuração da conta pagadora. O envio ao Conta Azul permanece desativado.</p>
+      <p>{status?.automaticSince
+        ? "Envio automático ativo para novos relatórios após a aprovação final. A integração não realiza pagamentos nem baixas."
+        : "Consulta de cadastros e configuração da conta pagadora. O envio automático ao Conta Azul está desativado."}</p>
       {status && (connected ? <p>Empresa conectada: {status.connection?.name}</p>
         : needsReconnect ? <p>A autorização precisa ser refeita.</p>
         : !status.configured ? <p>Integração ainda não configurada no servidor.</p> : <p>Empresa ainda não conectada.</p>)}
@@ -117,7 +119,7 @@ export default function ContaAzulSettings({ companyId }: { companyId: string }) 
       })}
       {catalog.suppliers === undefined
         ? <p>A última consulta ainda não inclui fornecedores. Consulte os cadastros novamente para abrir os vínculos.</p>
-        : <ConnectedMappings key={`${companyId}:${status?.catalogAt}`} companyId={companyId} />}
+        : <ConnectedMappings key={`${companyId}:${status?.catalogAt}`} companyId={companyId} automatic={!!status?.automaticSince} />}
     </>}
     {notice && <p role="status">{notice}</p>}
   </article>;

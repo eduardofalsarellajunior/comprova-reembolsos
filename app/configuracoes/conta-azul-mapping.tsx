@@ -134,11 +134,12 @@ function MappingGroup({ title, endpoint, sources, targets, bindings, onChange }:
   );
 }
 
-export function ContaAzulMappingForm({ catalog, snapshot, onSave, accountOnly = false }: {
+export function ContaAzulMappingForm({ catalog, snapshot, onSave, accountOnly = false, automatic = false }: {
   catalog: MappingCatalog;
   snapshot: MappingSnapshot;
   onSave: (draft: MappingDraft) => Promise<MappingSnapshot>;
   accountOnly?: boolean;
+  automatic?: boolean;
 }) {
   const heading = useId();
   const [saved, setSaved] = useState(snapshot);
@@ -186,7 +187,7 @@ export function ContaAzulMappingForm({ catalog, snapshot, onSave, accountOnly = 
   return (
     <section className={styles.panel} aria-labelledby={heading}>
       <header>
-        <p className={styles.badge}>Envio ao Conta Azul desativado</p>
+        <p className={styles.badge}>{automatic ? "Envio automático ativo" : "Envio ao Conta Azul desativado"}</p>
         <h3 id={heading}>{accountOnly ? "Conta pagadora no Conta Azul" : "Vínculos do Conta Azul"}</h3>
         <p className={styles.description}>{accountOnly
           ? "O centro de custo é escolhido no relatório e o fornecedor é identificado pelo cadastro do solicitante. Salvar a conta não cria títulos."
@@ -217,7 +218,7 @@ export function ContaAzulMappingForm({ catalog, snapshot, onSave, accountOnly = 
           </div>
         </fieldset>
         {error && <p className={styles.error} role="alert">{error} Você pode tentar salvar novamente.</p>}
-        {success && <p className={styles.success} role="status">Vínculos salvos. O envio continua desativado.</p>}
+        {success && <p className={styles.success} role="status">{automatic ? "Conta pagadora salva." : "Vínculos salvos. O envio continua desativado."}</p>}
       </form>
     </section>
   );
