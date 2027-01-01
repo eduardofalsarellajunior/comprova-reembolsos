@@ -2,9 +2,7 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
-**Leitura por IA — inclusão e alocação corrigidas em desenvolvimento (01/01/2027):** a confirmação mostra erros na revisão e o resultado no relatório. No histórico, marque despesas avulsas e escolha um relatório aberto seu da mesma empresa; a alocação não envia para aprovação. A integração antiga foi retirada da interface e das rotas, sem apagar registros de despesas, sem alterar o Conta Azul e sem publicar esta revisão.
-
-**Leitura por IA — limpeza corrigida em desenvolvimento (01/01/2027):** a ação no histórico exclui apenas despesas lidas livres do usuário, preserva vínculos com relatórios e só remove arquivos sem referências. Cancelamento e lote misto verificados em navegador local com dados fictícios. A migration e a publicação da interface ainda não foram feitas em produção.
+**Em produção — comprovantes por IA (01/01/2027):** inclusão direta com confirmação/avisos e alocação em lote pelo Histórico, sem enviar relatório para aprovação. A limpeza preserva comprovantes vinculados e arquivos ainda referenciados. A integração antiga foi retirada da interface e das rotas, registrando e preservando os dados históricos. Deployment e migration confirmados; o teste autenticado em produção ainda cabe ao titular. Conta Azul não foi alterado nesta publicação.
 
 **Em produção — primeiro acesso e consultores (31/12/2026):** cadastro por e-mail independente do Office 365, confirmação/recuperação e liberação de perfil/projetos por administrador. Novos não administradores cadastrados na interface começam restritos aos projetos vinculados por padrão; Administradores mantêm todos os projetos ativos. Reembolsos de Administradores exigem outro Administrador apto. Veja [o roteiro de acesso](docs/ACESSO-INEPAD.md). Publicação e migração confirmadas; lista de URLs do Auth e entrega real do e-mail de recuperação ainda não verificadas.
 

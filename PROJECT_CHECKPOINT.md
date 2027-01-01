@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — publicar inclusão, alocação e limpeza de comprovantes
+
+- **2027-01-01 16:09 -03:00, Local/Windows, base `ba0979e`:** autorização explícita para deploy e migration da limpeza; Conta Azul fora do escopo. GitHub confirmou a revisão e `main=e6c8b72`. Domínio de produção ainda em `dpl_4Xe52nRUGE2xkf6AFgWw1qxoqtSU`, preservado para eventual reversão.
+- **Inventário concluído, nenhuma alteração remota ainda:** Comercial INEPAD ativo; quatro tabelas com RLS, bucket privado, trava de anexos e colunas necessárias confirmados. Função nova ausente nos schemas `comprova` e `public`. A release corresponde às 107 fontes anteriores menos cinco exclusões legadas, com sete arquivos alterados e arquivos do Conta Azul idênticos.
+- **Aplicado:** migration local `20270101180305` registrada pelo Supabase em produção como `20270101191007`. Função instalada exclusivamente em `comprova`, execução permitida a `authenticated` e bloqueada a anônimo, público e papel de serviço. Sem exclusão de dados ou chamada do ERP.
+- **Publicado e verificado:** deployment `dpl_EqMyK27PRAa3FiK9uYFoD2QGAG6A` `READY`, alvo produção, apontado pelo domínio oficial. 102 hashes coincidem. Relatórios, Despesas Avulsas e Configurações retornam 200; rotas antigas verificadas retornam 404; leitura/anexo sem sessão retornam 401. Nenhum erro no recorte consultado das rotas novas; nenhum uso autenticado em relatório real.
+- **Próxima ação exata:** titular entra em [Relatórios](https://comprova-reembolsos.vercel.app/relatorios), usa um relatório aberto de teste, inclui uma leitura diretamente e aloca outras pelo Histórico. Para testar a limpeza em ambiente autorizado, não misturar comprovantes fictícios com comprovantes livres que devem ser preservados. Não enviar relatório para aprovação durante esse teste; não chamar Conta Azul.
+
 ## Checkpoint atual — adicionar despesas lidas por IA ao relatório
 
 - **2027-01-01 15:54 -03:00, Local/Windows, clone isolado, base `c994228`:** o usuário conseguiu ler os comprovantes, mas a confirmação parecia não agir. Verificados os bloqueios de validação e a perda de avisos na interface; a causa específica dos dados reais não foi confirmada.
