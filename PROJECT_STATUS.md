@@ -2,6 +2,8 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
+**Leitura por IA — limpeza corrigida em desenvolvimento (01/01/2027):** a ação no histórico exclui apenas despesas lidas livres do usuário, preserva vínculos com relatórios e só remove arquivos sem referências. Cancelamento e lote misto verificados em navegador local com dados fictícios. A migration e a publicação da interface ainda não foram feitas em produção.
+
 **Em produção — primeiro acesso e consultores (31/12/2026):** cadastro por e-mail independente do Office 365, confirmação/recuperação e liberação de perfil/projetos por administrador. Novos não administradores cadastrados na interface começam restritos aos projetos vinculados por padrão; Administradores mantêm todos os projetos ativos. Reembolsos de Administradores exigem outro Administrador apto. Veja [o roteiro de acesso](docs/ACESSO-INEPAD.md). Publicação e migração confirmadas; lista de URLs do Auth e entrega real do e-mail de recuperação ainda não verificadas.
 
 **Produção — responsáveis e Conta Azul ativos desde 30/12/2026 às 22:12:15 (Brasília):** novo cadastro exige responsável, e a aba administrativa está disponível. Só relatórios criados e aprovados depois do corte na empresa configurada entram na fila. A verificação após a ativação mostrou zero itens e tentativas; o primeiro uso real cabe ao operador. Nenhuma baixa automática. Se o fornecedor faltar, o reembolso fica pendente; aviso por e-mail e recuperação agendada ainda não configurados. Os registros abaixo sobre envio desativado descrevem etapas anteriores.

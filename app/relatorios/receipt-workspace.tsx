@@ -17,6 +17,7 @@ type PendingFile = {
 };
 
 const acceptedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+const receiptCleanupBatchSize = 100;
 
 function money(value: number | null, currency: string) {
   if (value === null) return "";
@@ -101,6 +102,7 @@ type ReceiptWorkspaceProps = {
 
 export default function ReceiptWorkspace({ reportId = "", reportName = "", currency, userId, knownLinkedIds, categoryOptions, disabled, initialOpen, initialHistoryOpen = false, standalone = false, onBusyChange, onRefresh, onAttached }: ReceiptWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const clearingRef = useRef(false);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [batchIds, setBatchIds] = useState<string[]>([]);
@@ -110,6 +112,8 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
   const [dragging, setDragging] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
+  const [historyNotice, setHistoryNotice] = useState("");
   const [showHistory, setShowHistory] = useState(initialHistoryOpen);
   const [notice, setNotice] = useState("");
   const [vexpensesContext, setVexpensesContext] = useState<VexpensesContext | null>(null);
@@ -131,6 +135,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
   const batch = new Set(batchIds);
   const justRead = expenses.filter((row) => batch.has(row.id));
   const isLinked = (row: Expense) => knownLinkedIds.has(row.id) || attachedIds.includes(row.id);
+  const isProtected = (row: Expense) => isLinked(row) || row.vexpensesStatus === "sending" || row.vexpensesStatus === "sent" || row.vexpensesExpenseId != null;
   const selected = justRead.filter((row) => selectedIds.includes(row.id) && !isLinked(row) && row.currency === currency);
 
   useEffect(() => {
@@ -151,6 +156,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
         .from("expenses")
         .select("*, receipts!inner(file_name, storage_path)")
         .eq("user_id", userId)
+        .eq("entry_source", "ocr")
         .order("created_at", { ascending: false });
       if (error) throw error;
       const history = ((data || []) as ExpenseRow[])
@@ -491,48 +497,74 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
     }
   }
 
-  async function deleteExpense(row: Expense) {
-    if (isLinked(row)) { setNotice("Retire a despesa do relatório antes de excluí-la."); return; }
-    const sameReceipt = expenses.filter((item) => item.receiptId === row.receiptId).length;
-    const { data, error } = await supabase.from("expenses").delete().eq("id", row.id).eq("user_id", userId).select("id");
-    if (error || !data?.length) { setNotice("Retire a despesa do relatório antes de excluí-la."); return; }
-    setExpenses((current) => current.filter((item) => item.id !== row.id));
-    if (sameReceipt === 1) {
-      await supabase.storage.from(DOCUMENTS_BUCKET).remove([row.storagePath]);
-      await supabase.from("receipts").delete().eq("id", row.receiptId);
-    }
-    await onRefresh().catch(() => { setNotice("Despesa excluída. Atualize a página para ver a lista."); });
-  }
-
-  async function clearAllExpenses() {
-    if (!expenses.length) return;
-    const confirmed = window.confirm(`Excluir todos os ${expenses.length} comprovantes do seu histórico? Esta ação não poderá ser desfeita.`);
-    if (!confirmed) return;
-
-    setHistoryLoading(true);
-    setNotice("");
-    const expenseIds = expenses.map((row) => row.id);
-    const receiptIds = Array.from(new Set(expenses.map((row) => row.receiptId)));
-    const storagePaths = Array.from(new Set(expenses.map((row) => row.storagePath).filter(Boolean)));
-    const { data: linked, error: linkedError } = await supabase.from("report_expenses").select("expense_id").in("expense_id", expenseIds);
-    if (linkedError || linked?.length) {
-      setNotice("Retire primeiro as despesas dos relatórios antes de limpar os comprovantes.");
-      setHistoryLoading(false);
+  async function removeHistoryExpenses(rows: Expense[], bulk = false) {
+    if (locked || clearingRef.current) return;
+    const ids = rows.filter((row) => !isProtected(row)).map((row) => row.id);
+    if (!ids.length) {
+      setHistoryNotice("Nenhuma leitura livre para excluir. As despesas vinculadas ou já enviadas foram preservadas.");
       return;
     }
-    const { data: deleted, error } = await supabase.from("expenses").delete().eq("user_id", userId).in("id", expenseIds).select("id");
-    if (error || deleted?.length !== expenseIds.length) {
-      await loadHistory();
-      setNotice("Nem todas as despesas puderam ser excluídas. O histórico foi atualizado.");
-      setHistoryLoading(false);
-      return;
+    if (bulk && !window.confirm(`Excluir as ${ids.length} despesa(s) lida(s) por IA e não vinculada(s)? Despesas vinculadas a relatórios ou já enviadas serão preservadas. Esta ação não pode ser desfeita.`)) return;
+
+    clearingRef.current = true;
+    setClearingHistory(true);
+    onBusyChange(true);
+    setHistoryNotice("");
+    const deleted = new Set<string>();
+    const paths = new Set<string>();
+    let failed = false;
+    let storageFailed = false;
+    try {
+      for (let offset = 0; offset < ids.length; offset += receiptCleanupBatchSize) {
+        const requested = ids.slice(offset, offset + receiptCleanupBatchSize);
+        const { data, error } = await supabase.rpc("clear_unlinked_receipts", { p_expense_ids: requested });
+        if (error || !data || typeof data !== "object"
+          || !("deleted_ids" in data) || !Array.isArray(data.deleted_ids)
+          || !("storage_paths" in data) || !Array.isArray(data.storage_paths)) throw new Error("Falha ao limpar o histórico.");
+        for (const id of requested) if (data.deleted_ids.includes(id)) deleted.add(id);
+        for (const path of data.storage_paths) if (typeof path === "string" && path.startsWith(`${userId}/`)) paths.add(path);
+      }
+    } catch {
+      failed = true;
     }
-    if (storagePaths.length) await supabase.storage.from(DOCUMENTS_BUCKET).remove(storagePaths);
-    if (receiptIds.length) await supabase.from("receipts").delete().in("id", receiptIds);
-    setExpenses([]);
-    setNotice("Todos os comprovantes foram removidos do histórico.");
-    setHistoryLoading(false);
-    await onRefresh().catch(() => { setNotice("Histórico limpo. Atualize a página para ver a lista."); });
+
+    try {
+      try {
+        const unusedPaths = [...paths];
+        for (let offset = 0; offset < unusedPaths.length; offset += receiptCleanupBatchSize) {
+          const { error } = await supabase.storage.from(DOCUMENTS_BUCKET).remove(unusedPaths.slice(offset, offset + receiptCleanupBatchSize));
+          storageFailed ||= Boolean(error);
+        }
+      } catch {
+        storageFailed = true;
+      }
+      if (deleted.size) {
+        setExpenses((current) => current.filter((row) => !deleted.has(row.id)));
+        setBatchIds((current) => current.filter((id) => !deleted.has(id)));
+        setSelectedIds((current) => current.filter((id) => !deleted.has(id)));
+        setAmountDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !deleted.has(id))));
+        setFiles((current) => current.flatMap<PendingFile>((item) =>
+          !item.receipt || !paths.has(item.receipt.storage_path) ? [item]
+            : item.status === "concluido" ? [] : [{ ...item, status: "pronto", receipt: undefined, error: undefined }],
+        ));
+        await onRefresh().catch(() => {});
+      }
+
+      const message = deleted.size === 1 ? "1 despesa excluída do histórico." : `${deleted.size} despesas excluídas do histórico.`;
+      if (failed) {
+        setHistoryNotice(deleted.size ? `${message} Não foi possível concluir a limpeza. Tente novamente.` : "Não foi possível limpar os comprovantes. Tente novamente.");
+      } else if (!deleted.size) {
+        setHistoryNotice("Nenhuma leitura livre foi excluída. Atualize o histórico antes de tentar novamente.");
+      } else {
+        const preserved = deleted.size < rows.length ? " As demais despesas foram preservadas." : "";
+        const storageWarning = storageFailed ? " Não foi possível remover alguns arquivos do armazenamento." : "";
+        setHistoryNotice(message + preserved + storageWarning);
+      }
+    } finally {
+      clearingRef.current = false;
+      setClearingHistory(false);
+      onBusyChange(false);
+    }
   }
 
   function copyTable() {
@@ -556,7 +588,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
     URL.revokeObjectURL(url);
   }
 
-  const locked = disabled || processing || historyLoading;
+  const locked = disabled || processing || historyLoading || clearingHistory;
   const hasQueue = files.some((item) => item.status === "pronto" || item.status === "erro");
 
   return (
@@ -625,8 +657,9 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
         </div>
       <section aria-label="Histórico de comprovantes">
         <div className="resultsHeader"><div><span className="sectionNumber">Histórico</span><h2>Seus comprovantes</h2><p>{historyLoading ? "Carregando…" : expenses.length ? "Edite um campo e clique em salvar." : "As próximas leituras aparecerão aqui."}</p></div>
-          {expenses.length > 0 && <div className="actions"><button onClick={copyTable}>Copiar tabela</button><button onClick={() => copyRobotPackage()}>Copiar pacote VExpenses</button><button onClick={() => downloadReceipts()}>Baixar comprovantes</button><button className="dark" onClick={exportCsv}>Baixar Excel (CSV)</button><button className="deleteAll" onClick={clearAllExpenses} disabled={historyLoading}>Limpar comprovantes</button></div>}
+          {expenses.length > 0 && <div className="actions"><button onClick={copyTable}>Copiar tabela</button><button onClick={() => copyRobotPackage()}>Copiar pacote VExpenses</button><button onClick={() => downloadReceipts()}>Baixar comprovantes</button><button className="dark" onClick={exportCsv}>Baixar Excel (CSV)</button><button type="button" className="deleteAll" onClick={() => removeHistoryExpenses(expenses, true)} disabled={locked}>{clearingHistory ? "Limpando…" : "Limpar comprovantes"}</button></div>}
         </div>
+        {historyNotice && <p className={styles.notice} role="status">{historyNotice}</p>}
         {expenses.length > 0 ? <><div className="tableWrap"><table>
           <thead><tr><th>Arquivo</th><th>Fornecedor</th><th>Data</th><th>Valor</th><th>Categoria</th><th>Descrição</th><th>Leitura</th><th>Lançamento</th><th>Ações</th></tr></thead>
           <tbody>{expenses.map((row) => <tr key={row.id} className={row.confidence === "baixa" ? "needsReview" : ""}>
@@ -637,8 +670,8 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
             <td><select aria-label="Tipo de despesa" value={row.category} onChange={(e) => updateExpense(row.id, "category", e.target.value)}><option value="">Selecione</option>{row.category && !categoryOptions.includes(row.category) && <option disabled>{row.category}</option>}{categoryOptions.map((category) => <option key={category}>{category}</option>)}</select></td>
             <td><input value={row.description} onChange={(e) => updateExpense(row.id, "description", e.target.value)} /></td>
             <td><span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Alta" : row.confidence === "media" ? "Revisar" : "Baixa"}</span></td>
-            <td><button className="sendButton" onClick={() => openSendModal(row)}>Assistir</button></td>
-            <td><div className="rowActions"><button onClick={() => saveExpense(row)}>Salvar</button><button className="delete" onClick={() => deleteExpense(row)} aria-label={`Excluir ${row.sourceFile}`}>×</button></div></td>
+            <td><button className="sendButton" onClick={() => openSendModal(row)} disabled={locked}>Assistir</button></td>
+            <td><div className="rowActions"><button onClick={() => saveExpense(row)} disabled={locked}>Salvar</button><button className="delete" onClick={() => removeHistoryExpenses([row])} disabled={locked || isProtected(row)} aria-label={`Excluir ${row.sourceFile}`}>×</button></div></td>
           </tr>)}</tbody>
           <tfoot><tr><td colSpan={3}>{expenses.length} despesa(s)</td><td>{money(total, "BRL")}</td><td colSpan={5} /></tr></tfoot>
         </table></div><p className="hint"><span>!</span> Linhas destacadas merecem conferência. Clique no nome do arquivo para abrir o comprovante original.</p></> : <div className="emptyHistory"><span>⌁</span><h3>Nenhum comprovante salvo</h3><p>Envie o primeiro lote acima para iniciar seu histórico.</p></div>}

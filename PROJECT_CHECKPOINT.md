@@ -1,5 +1,12 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — limpar o histórico da leitura por IA
+
+- **2027-01-01 15:03 -03:00, Local/Windows, clone isolado, base `a4d7bb8`:** GitHub confirmou a mesma ponta em `codex/continuity` e `e6c8b72` em `main`. Um comprovante vinculado impedia a limpeza de todo o lote. A exclusão anterior também confiava no histórico carregado para remover arquivos compartilhados.
+- **Concluído no clone:** o histórico de IA exclui apenas leituras livres do próprio usuário. Vínculos, despesas manuais, despesas em envio/já enviadas e arquivos ainda referenciados são preservados. A fila de uploads pendentes é separada. Arquivos: `app/relatorios/receipt-workspace.tsx`, migration local `20270101180305`, testes de relatórios/Chromium e manifesto.
+- **Verificado:** 48 testes automatizados, compilação Next (30/30 páginas) e navegador local passaram. A primeira compilação detectou um tipo de retorno genérico; a primeira rodada de navegador identificou DELETE ausente no CORS do simulador e uma verificação fora do histórico. Ambos os testes passaram após os ajustes. Nenhum comprovante real apagado, deploy ou migração remota. O snapshot destina-se somente à continuidade.
+- **Próxima ação exata:** após autorização específica de publicação e de alteração no banco, conferir alvo e ordem das migrations, aplicar a função somente no schema `comprova`, publicar a interface correspondente e verificar no ambiente autorizado com comprovantes fictícios (livre e vinculado). Em eventual rollback, recuperar a interface anterior sem executar exclusões; a função não altera dados ao instalar.
+
 ## Checkpoint atual — publicar primeiro acesso e recuperar senha
 
 - **2026-12-31 18:50 -03:00, Local/Windows, base `6c45386`:** usuário autorizou publicação e validação real de recuperação por e-mail. Produção ainda em `dpl_6B3CGFGZj2bAX4jkfLsJmp7dcoBk`; a migration de cadastro não está aplicada. Confirmou-se vínculo ativo com conta Auth já confirmada, sem recuperar credenciais. Não há etapa em andamento que precise ser redistribuída por causa da nova regra de Administrador. Conta Azul ativa e fora do escopo.

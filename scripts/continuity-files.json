@@ -111,6 +111,7 @@
     "supabase/migrations/20261230203608_comprova_required_reimbursement_approvers.sql",
     "supabase/migrations/20261231001141_comprova_conta_azul_production_cutoff.sql",
     "supabase/migrations/20261231180954_comprova_onboarding_approval_and_projects.sql",
+    "supabase/migrations/20270101180305_comprova_clear_unlinked_receipts.sql",
     "supabase/migrations/20261222165207_comprova_conta_azul_mappings.sql",
     "app/configuracoes/conta-azul-mapping.tsx",
     "app/configuracoes/conta-azul-mapping.module.css",

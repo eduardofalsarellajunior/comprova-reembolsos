@@ -58,6 +58,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await db.exec("reset role");
     for (const file of ["20261117164803_comprova_policy_catalog_v2.sql","20261117164815_comprova_member_profiles_import.sql","20261117164832_comprova_project_members_and_approvals.sql","20261117165624_comprova_reporting_v2_mail.sql","20261120222156_comprova_all_active_projects_for_reports.sql","20261201233645_report_project_allocations.sql","20261214150023_loose_expenses_and_mileage.sql","20261215204754_comprova_mileage_itinerary.sql","20261215212755_comprova_geoapify_pilot.sql"]) await migration(file);
     await migration("20261217005054_comprova_conta_azul_approval_outbox.sql");
+    await migration("20270101180305_comprova_clear_unlinked_receipts.sql");
     await as(admin);
     const member = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,employee);
     const approver = await val("select id from comprova.company_members where company_id=$1 and user_id=$2",company,reviewer);
@@ -175,6 +176,46 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     assert.equal(await val("select count(*)::int from comprova.receipts where id=$1",receipt),1);
     await q("update comprova.expenses set amount=10,description='Revisado',currency='BRL',category='Alimentação',expense_date=current_date where id=$1",ocr);
     await q("insert into comprova.report_expenses(report_id,expense_id) values($1,$2)",report,ocr);
+    const makeReceipt = (owner, filename) => val(
+      "insert into comprova.receipts(user_id,file_name,storage_path,mime_type,size_bytes,status) values($1,$2,$3,'image/jpeg',10,'completed') returning id",
+      owner, filename, `${owner}/${filename}`,
+    );
+    const makeOcr = (owner, receiptId, state = "not_sent") => val(
+      "insert into comprova.expenses(user_id,receipt_id,vexpenses_status) values($1,$2,$3) returning id",owner,receiptId,state,
+    );
+    const cleanup = (ids) => val("select comprova.clear_unlinked_receipts($1::uuid[])", ids);
+    const sharedOcr = await makeOcr(employee, receipt);
+    const disposableReceipt = await makeReceipt(employee, "livre.jpg");
+    const disposableOcr = await makeOcr(employee, disposableReceipt);
+    const protectedReceipt = await makeReceipt(employee, "enviado.jpg");
+    const alreadySent = await makeOcr(employee, protectedReceipt, "sent");
+    const sending = await makeOcr(employee, protectedReceipt, "sending");
+    const manualReceipt = await makeReceipt(employee, "manual.jpg");
+    const manualWithReceipt = await val(
+      "insert into comprova.expenses(user_id,receipt_id,entry_source,expense_date,amount,description,category) values($1,$2,'manual',current_date,10,'Despesa manual preservada','Alimentação') returning id",
+      employee, manualReceipt,
+    );
+    await as(outsider);
+    const foreignReceipt = await makeReceipt(outsider, "outro.jpg");
+    const foreignExpense = await makeOcr(outsider, foreignReceipt);
+    await as(null, "anon");
+    await assert.rejects(cleanup([disposableOcr]), /permission denied/);
+    await as(null);
+    await assert.rejects(cleanup([disposableOcr]), /Sessão inválida/);
+    await as(employee);
+    await assert.rejects(cleanup(Array(101).fill(disposableOcr)), /Lista de despesas inválida/);
+    const mixedCleanup = await cleanup([ocr, sharedOcr, disposableOcr, alreadySent, sending, manualWithReceipt, foreignExpense]);
+    assert.deepEqual(mixedCleanup.deleted_ids.sort(), [sharedOcr, disposableOcr].sort());
+    assert.deepEqual(mixedCleanup.storage_paths, [`${employee}/livre.jpg`]);
+    assert.equal(await val("select count(*)::int from comprova.report_expenses where expense_id=$1",ocr),1);
+    assert.equal(await val("select count(*)::int from comprova.receipts where id=$1",receipt),1);
+    assert.equal(await val("select count(*)::int from comprova.receipts where id=$1",disposableReceipt),0);
+    assert.equal(await val("select count(*)::int from comprova.expenses where id=any($1::uuid[])",[alreadySent,sending]),2);
+    assert.equal(await val("select count(*)::int from comprova.expenses where id=$1",manualWithReceipt),1);
+    await as(outsider);
+    assert.equal(await val("select count(*)::int from comprova.expenses where id=$1",foreignExpense),1);
+    await as(employee);
+    assert.deepEqual(await cleanup([disposableOcr,ocr]), { deleted_ids: [], storage_paths: [] });
     const submitted = await val("select comprova.submit_report($1)",report);
     await as(outsider);
     await assert.rejects(q("select comprova.decide_report($1,'approve','',1,1)",submitted.approval_id),/aprovador ativo/);
@@ -189,6 +230,8 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     await as(admin);
     assert.equal((await val("select comprova.decide_report($1,'approve','',1,2)",submitted.approval_id)).status,"approved");
     await assert.rejects(q("select comprova.decide_report($1,'approve','',1,2)",submitted.approval_id),/não está em aprovação/);
+    await as(employee);
+    assert.deepEqual(await cleanup([ocr]), { deleted_ids: [], storage_paths: [] });
     await db.exec("reset role");
     assert.equal(await val("select count(*)::int from comprova.approval_decisions where decision='approve'"),2);
     assert.equal(await val("select count(*)::int from comprova.approval_email_outbox"),1);

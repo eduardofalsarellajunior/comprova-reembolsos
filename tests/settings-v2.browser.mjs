@@ -78,6 +78,7 @@ const testMapTile = await readFile(join(qaRoot, "public", "inepad-reembolso", "i
 const geoPoints = new Map([["Origem", [-21.17, -47.8]], ["Parada", [-21.18, -47.81]],
   ["Destino", [-21.19, -47.82]], ["Outra Parada", [-21.2, -47.83]]]);
 const expenseWrites = [];
+const removedReceiptPaths = [];
 const selfProfileWrites = [];
 let failExpenseWrite = false;
 let failSelfProfileWrite = false;
@@ -99,6 +100,15 @@ function filteredRows(table, params) {
 }
 function simulateRpc(name, args) {
   rpcCalls.push({ name, args });
+  if (name === "clear_unlinked_receipts") {
+    const linked = rest.reports.flatMap((report) => report.report_expenses.map((link) => link.expense_id));
+    const deleted = rest.expenses.filter((row) => args.p_expense_ids.includes(row.id) && !linked.includes(row.id));
+    rest.expenses = rest.expenses.filter((row) => !deleted.includes(row));
+    const unused = rest.receipts.filter((receipt) =>
+      deleted.some((row) => row.receipt_id === receipt.id) && !rest.expenses.some((row) => row.receipt_id === receipt.id));
+    rest.receipts = rest.receipts.filter((receipt) => !unused.includes(receipt));
+    return { deleted_ids: deleted.map((row) => row.id), storage_paths: unused.map((receipt) => receipt.storage_path) };
+  }
   if (name === "reserve_geoapify_pilot_usage") return args.p_units === 0 || !geoQuotaExhausted;
   if (name === "add_mileage_itinerary_expense") {
     const report = rest.reports.find((row) => row.id === args.p_report_id);
@@ -213,7 +223,7 @@ const mock = createServer(async (req, res) => {
   const pathname = url.pathname;
   routesSeen.add(`${req.method} ${pathname}`);
   res.setHeader("access-control-allow-origin", "*");
-  res.setHeader("access-control-allow-methods", "GET, HEAD, POST, PUT, PATCH, OPTIONS");
+  res.setHeader("access-control-allow-methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader("access-control-allow-headers", req.headers["access-control-request-headers"] || "*");
   res.setHeader("access-control-expose-headers", "content-range");
   res.setHeader("content-type", "application/json");
@@ -269,6 +279,11 @@ const mock = createServer(async (req, res) => {
         }
       }
       res.end(JSON.stringify(simulateRpc(name, args))); return;
+    }
+    if (pathname === "/storage/v1/object/comprova-documents" && req.method === "DELETE") {
+      const { prefixes } = await readJson(req);
+      removedReceiptPaths.push(...prefixes);
+      res.end(JSON.stringify(prefixes.map((name) => ({ name })))); return;
     }
     if (pathname === "/rest/v1/expenses" && req.method === "PATCH") {
       const body = await readJson(req);
@@ -868,6 +883,27 @@ try {
   assert.equal(rest.reports[0].status, "draft");
   assert.equal(rpcCalls.some((call) => call.name === "submit_report"), false);
   await screenshot("historico-valor-revisado.png");
+
+  const linkedReceipt = { id: crypto.randomUUID(), user_id: userId, file_name: "em-relatorio-ficticio.jpg", storage_path: `${userId}/em-relatorio-ficticio.jpg` };
+  const linkedExpense = { ...rest.expenses[0], id: crypto.randomUUID(), receipt_id: linkedReceipt.id, receipts: linkedReceipt };
+  rest.receipts.push(linkedReceipt);
+  rest.expenses.push(linkedExpense);
+  await clickText("button", "Fechar histórico e exportação");
+  await clickText("button", "Abrir histórico e exportação");
+  await waitFor(() => bodyIncludes(linkedReceipt.file_name), "dois comprovantes fictícios no histórico");
+  // Simulate linking from another tab after loading the history.
+  rest.reports[0].report_expenses.push({ expense_id: linkedExpense.id, position: rest.reports[0].report_expenses.length });
+  await evaluate("window.confirm = () => false");
+  await clickText(`${history} button`, "Limpar comprovantes");
+  assert.equal(rpcCalls.some(({ name }) => name === "clear_unlinked_receipts"), false, "Cancelar não exclui nada.");
+  assert.deepEqual(removedReceiptPaths, []);
+  await evaluate("window.confirm = () => true");
+  await clickText(`${history} button`, "Limpar comprovantes");
+  await waitFor(() => bodyIncludes("1 despesa excluída do histórico. As demais despesas foram preservadas."), "resultado da limpeza parcial segura");
+  assert.ok(await present(`${history} td[title="${linkedReceipt.file_name}"]`), "A leitura já anexada permanece na lista.");
+  assert.equal(await present(`${history} td[title="${receipt.file_name}"]`), false, "A leitura livre sai do histórico.");
+  assert.deepEqual(removedReceiptPaths, [receipt.storage_path]);
+  assert.ok(rest.reports[0].report_expenses.some(({ expense_id }) => expense_id === linkedExpense.id));
 
   rest.company_members[0].role = "employee";
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
