@@ -1,5 +1,12 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — confirmação da alocação e gestão de despesas avulsas
+
+- **2027-01-01 16:25 -03:00, Local/Windows, base `88617de`:** em produção, relatório citado pelo usuário ainda está aberto com zero vínculos e zero confirmações registradas. Leituras recentes persistem; algumas não correspondem a um tipo ativo. Consulta somente leitura; não confirmado em qual etapa o titular parou.
+- **Implementado para testar:** distinção explícita entre revisar e confirmar a alocação no histórico; confirmação com link ao destino. Lista de avulsas com seleção, edição individual, exclusão confirmada e atribuição em lote. Migration local `20270101192202` protege vínculos, titularidade e arquivos compartilhados. Sem Conta Azul, publicação ou escrita em dados remotos.
+- **Validado:** 11 testes direcionados, lint, build (28/28) e Chromium local. O teste passou por edição, exclusão confirmada, atribuição de duas despesas e reabertura do relatório com ambas visíveis; confirmou também que revisar o histórico não cria vínculos sem confirmação. A primeira rodada encontrou tipagem de retorno do Storage e um fixture que tentava inserir diretamente uma despesa manual; corrigidos usando retorno explícito e a função oficial de cadastro. A nova consulta em produção manteve zero vínculos. Não houve escrita remota além do checkpoint no GitHub.
+- **Próxima ação exata:** com autorização de produção para esta versão, aplicar somente `20270101192202` após a atualização anterior de limpeza e publicar a interface. Até lá, no fluxo em produção usar `Alocar despesas selecionadas` → corrigir tipos não cadastrados → `Adicionar N despesas ao relatório`, e aguardar a confirmação; não reler ou apagar os comprovantes. Não enviar para aprovação nem alterar Conta Azul nesta validação.
+
 ## Checkpoint atual — publicar inclusão, alocação e limpeza de comprovantes
 
 - **2027-01-01 16:09 -03:00, Local/Windows, base `ba0979e`:** autorização explícita para deploy e migration da limpeza; Conta Azul fora do escopo. GitHub confirmou a revisão e `main=e6c8b72`. Domínio de produção ainda em `dpl_4Xe52nRUGE2xkf6AFgWw1qxoqtSU`, preservado para eventual reversão.

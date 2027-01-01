@@ -1,4 +1,7 @@
 export const REPORT_CURRENCY = "BRL";
+export function isBrlCurrencyLabel(value: string) {
+  return ["brl", "r$", "real", "reais"].includes(value.trim().toLowerCase());
+}
 const maxValue = 999999999.99;
 
 export type ProjectAllocation = { projectId: string; percentage: number; costCenterId?: string };

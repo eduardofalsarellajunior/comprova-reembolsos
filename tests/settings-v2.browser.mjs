@@ -102,7 +102,13 @@ function filteredRows(table, params) {
 }
 function simulateRpc(name, args) {
   rpcCalls.push({ name, args });
-  if (name === "clear_unlinked_receipts") {
+  if (name === "update_unlinked_expense") {
+    const row = rest.expenses.find(({ id }) => id === args.p_expense_id);
+    assert.ok(row && !rest.report_expenses.some((link) => link.expense_id === row.id));
+    Object.assign(row, { supplier: args.p_supplier, expense_date: args.p_date, amount: args.p_amount, category: args.p_category, description: args.p_description, currency: "BRL" });
+    return row.id;
+  }
+  if (name === "clear_unlinked_receipts" || name === "delete_unlinked_expenses") {
     const linked = rest.reports.flatMap((report) => report.report_expenses.map((link) => link.expense_id));
     const deleted = rest.expenses.filter((row) => args.p_expense_ids.includes(row.id) && !linked.includes(row.id));
     rest.expenses = rest.expenses.filter((row) => !deleted.includes(row));
@@ -994,15 +1000,16 @@ try {
   assert.ok(await present(`${history} tr:has(td[title="leitura-teste.png"]) input[type=checkbox]:disabled`));
   for (const receipt of qaReceipts) await click(`${history} tr:has(td[title="${receipt.file_name}"]) input[type=checkbox]`);
   await fill(targetSelect, destination.id);
-  await clickText(`${history} button`, "Alocar despesas selecionadas (2)");
-  await waitFor(() => bodyIncludes("Alocar despesas a “Outro relatório QA”"), "revisão das leituras sem novo upload");
+  await clickText(`${history} button`, "Revisar alocação (2)");
+  await waitFor(() => bodyIncludes("Revise a alocação para “Outro relatório QA”"), "revisão das leituras sem novo upload");
+  assert.equal(insertedReportLinks.length, 1, "Revisão ainda não aloca despesas.");
   rejectReceiptLink = true;
-  await clickText(`${review} button`, "Adicionar 2 despesas ao relatório");
+  await clickText(`${review} button`, "Confirmar alocação (2)");
   await waitFor(() => bodyIncludes("Confira projeto autorizado"), "erro real da rota exibido junto ao botão");
   assert.equal(insertedReportLinks.length, 1);
   rejectReceiptLink = false;
   await waitFor(() => present(`${review} button.primary:not(:disabled)`), "retentativa após erro de vínculo");
-  await clickText(`${review} button`, "Adicionar 2 despesas ao relatório");
+  await clickText(`${review} button`, "Confirmar alocação (2)");
   await waitFor(() => bodyIncludes("2 despesas alocadas a “Outro relatório QA”."), "confirmação do lote no histórico");
   assert.equal(insertedReportLinks.length, 3);
   assert.equal(destination.total_amount, 51);
@@ -1020,6 +1027,40 @@ try {
   await waitFor(() => bodyIncludes("Serviços conectados"), "Configurações de integrações sem o serviço antigo");
   assert.equal(await bodyIncludes("VExpenses"), false, "Configurações não lista a integração removida.");
   assert.ok(await bodyIncludes("Conta Azul"), "A Conta Azul continua visível.");
+
+  const looseQaRows = ["Avulsa A QA", "Avulsa B QA", "Avulsa C QA"].map((supplier) => ({
+    id: crypto.randomUUID(), user_id: userId, supplier, amount: 21.4, currency: "BRL", entry_source: "manual",
+    expense_date: "2026-11-17", description: "Avulsa fictícia", category: "Categoria fictícia", receipts: null,
+  }));
+  rest.expenses.push(...looseQaRows);
+  await cmd("Page.navigate", { url: origin + "/despesas-avulsas" });
+  const loose = 'section[aria-label="Despesas ainda não atribuídas"]';
+  const looseRow = (supplier) => `${loose} .looseExpenseRow:has(input[aria-label="Selecionar despesa de ${supplier}"])`;
+  await waitFor(() => present(looseRow("Avulsa A QA")), "lista de avulsas com caixas de seleção");
+  await clickText(`${looseRow("Avulsa A QA")} button`, "Editar");
+  await waitFor(() => present('section[aria-labelledby="loose-manual-title"]'), "edição avulsa sem alterar o comprovante");
+  await fillLabel("Fornecedor", "Avulsa A editada QA", "document.querySelector('.reportExpenseModal')");
+  await fillLabel("Valor", "25,40", "document.querySelector('.reportExpenseModal')");
+  await clickText(".reportExpenseModal button", "Salvar alterações");
+  await waitFor(() => present(looseRow("Avulsa A editada QA")), "edição salva na lista");
+  assert.equal(looseQaRows[0].amount, 25.4);
+
+  await evaluate("window.confirm = () => true");
+  await click(`${looseRow("Avulsa B QA")} input[type=checkbox]`);
+  await clickText(`${loose} button`, "Excluir selecionadas");
+  await waitFor(async () => !(await present(looseRow("Avulsa B QA"))), "despesa avulsa excluída");
+  assert.equal(rest.expenses.some(({ id }) => id === looseQaRows[1].id), false);
+
+  await click(`${looseRow("Avulsa A editada QA")} input[type=checkbox]`);
+  await click(`${looseRow("Avulsa C QA")} input[type=checkbox]`);
+  await fill(`${loose} select`, destination.id);
+  await clickText(`${loose} button`, "Atribuir selecionadas (2)");
+  await waitFor(() => bodyIncludes("2 despesas atribuídas a “Outro relatório QA”"), "atribuição direta pelo painel de avulsas");
+  await clickText(".reportNotice a", "Abrir relatório");
+  await waitFor(() => present(".reportDetailHeader"), "abrir o relatório a partir da confirmação");
+  assert.ok(await bodyIncludes("Avulsa A editada QA"));
+  assert.ok(await bodyIncludes("Avulsa C QA"));
+  assert.equal(destination.status, "draft");
 
   rest.company_members[0].role = "employee";
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });

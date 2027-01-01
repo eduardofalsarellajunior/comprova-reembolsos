@@ -2,7 +2,8 @@
 
 import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Expense } from "@/lib/expenses";
-import { formatBrlInput, hasExpenseFields, isReportDate, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
+import Link from "next/link";
+import { formatBrlInput, hasExpenseFields, isBrlCurrencyLabel, isReportDate, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { api, supabase } from "@/lib/workspace-browser";
 import styles from "./receipt-workspace.module.css";
@@ -52,7 +53,6 @@ type ReceiptSummary = { file_name: string; storage_path: string };
 type ReceiptTarget = { id: string; name: string; report_code: string | null };
 type HistoryReview = { target: ReceiptTarget; ids: string[]; selectedIds: string[] };
 const normalizeLabel = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const isReadInReais = (value: string) => ["brl", "r$", "real", "reais"].includes(normalizeLabel(value));
 
 function mapExpense(row: ExpenseRow, receipt: ReceiptSummary): Expense {
   return {
@@ -94,6 +94,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
   const clearingRef = useRef(false);
   const attachingRef = useRef(false);
   const attachErrorRef = useRef<HTMLParagraphElement>(null);
+  const historyReviewHeadingRef = useRef<HTMLHeadingElement>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [batchIds, setBatchIds] = useState<string[]>([]);
@@ -110,6 +111,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
   const [reportTargetsUnavailable, setReportTargetsUnavailable] = useState(false);
   const [targetId, setTargetId] = useState(reportId);
   const [historyReview, setHistoryReview] = useState<HistoryReview | null>(null);
+  const [allocatedReportId, setAllocatedReportId] = useState("");
   const [showHistory, setShowHistory] = useState(initialHistoryOpen);
   const [notice, setNotice] = useState("");
   const [attaching, setAttaching] = useState(false);
@@ -119,7 +121,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
   const batch = new Set(historyReview?.ids ?? batchIds);
   const justRead = expenses.filter((row) => batch.has(row.id));
   const isLinked = (row: Expense) => knownLinkedIds.has(row.id) || attachedIds.includes(row.id);
-  const usableCurrency = (row: Expense) => row.currency === currency || (currency === "BRL" && isReadInReais(row.currency));
+  const usableCurrency = (row: Expense) => row.currency === currency || (currency === "BRL" && isBrlCurrencyLabel(row.currency));
   const reviewSelection = historyReview?.selectedIds ?? selectedIds;
   const selected = justRead.filter((row) => reviewSelection.includes(row.id) && !isLinked(row) && usableCurrency(row));
   const historyChosen = expenses.filter((row) => historySelection.includes(row.id) && !isLinked(row) && usableCurrency(row));
@@ -129,6 +131,10 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
   useEffect(() => {
     if (attachError) attachErrorRef.current?.focus();
   }, [attachError]);
+  const reviewReportId = historyReview?.target.id;
+  useEffect(() => {
+    if (reviewReportId) historyReviewHeadingRef.current?.focus();
+  }, [reviewReportId]);
 
   useEffect(() => {
     if (initialHistoryOpen) void loadHistory();
@@ -161,6 +167,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
     const reviewed = new Map(historyChosen.map((row) => [row.id, prepareReview(row)]));
     setAttachError("");
     setHistoryNotice("");
+    setAllocatedReportId("");
     setExpenses((current) => current.map((row) => reviewed.get(row.id) ?? row));
     setHistoryReview({ target: historyTarget, ids, selectedIds: ids });
     setShowHistory(false);
@@ -352,6 +359,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
         setHistorySelection((current) => current.filter((id) => !ids.has(id)));
         setHistoryReview(null);
         setShowHistory(true);
+        setAllocatedReportId(historyReview.target.id);
         setHistoryNotice(`${rows.length === 1 ? "1 despesa alocada" : `${rows.length} despesas alocadas`} a “${historyReview.target.name}”.${refreshed ? "" : " Atualize a página para ver os vínculos."}`);
       } else if (currentTarget) {
         onAttached?.(rows.length, refreshed);
@@ -420,6 +428,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
   async function removeHistoryExpenses(rows: Expense[], bulk = false) {
     if (locked || clearingRef.current) return;
     const ids = rows.filter((row) => !isLinked(row)).map((row) => row.id);
+    setAllocatedReportId("");
     if (!ids.length) {
       setHistoryNotice("Nenhuma leitura livre para excluir. As despesas vinculadas foram preservadas.");
       return;
@@ -535,8 +544,9 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
       </div>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
       {justRead.length > 0 && <section aria-label="Revisão das despesas lidas" className={styles.review}>
-        <h4>{historyReview ? `Alocar despesas a “${historyReview.target.name}”` : currentTarget ? "Confira os dados antes de vincular" : "Confira os dados antes de salvar"}</h4>
+        <h4 ref={historyReviewHeadingRef} tabIndex={historyReview ? -1 : undefined}>{historyReview ? `Revise a alocação para “${historyReview.target.name}”` : currentTarget ? "Confira os dados antes de vincular" : "Confira os dados antes de salvar"}</h4>
         <p className="muted">Revise fornecedor, data, valor, tipo de despesa e descrição. Desmarque as despesas que não devem {currentTarget ? "entrar neste relatório" : "ficar disponíveis"}.</p>
+        {historyReview && <p className="muted">As despesas só entram no relatório depois que você clicar em Confirmar alocação.</p>}
         {justRead.map((row) => {
           const linked = isLinked(row);
           const unavailable = linked || !usableCurrency(row);
@@ -556,7 +566,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
               <label>Fornecedor<input maxLength={160} value={row.supplier} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "supplier", event.target.value)} /></label>
               <label>Data<input type="date" value={row.date} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "date", event.target.value)} /></label>
               <label>Valor ({row.currency})<BrlInput value={amountText} disabled={locked || linked} onValueChange={(value) => updateExpense(row.id, "amount", value)} /></label>
-              <label>Tipo de despesa<select required value={row.category} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "category", event.target.value)}><option value="">Selecione</option>{row.category && !categoryOptions.includes(row.category) && <option disabled>{row.category}</option>}{categoryOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label>Tipo de despesa<select required value={categoryOptions.includes(row.category) ? row.category : ""} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "category", event.target.value)}><option value="">Selecione um tipo cadastrado</option>{categoryOptions.map((item) => <option key={item}>{item}</option>)}</select>{row.category && !categoryOptions.includes(row.category) && <small>Leitura da IA: {row.category}. Escolha um tipo cadastrado.</small>}</label>
               <label className={styles.full}>Descrição da despesa<input required maxLength={1000} value={row.description} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "description", event.target.value)} /></label>
             </div>
             {row.notes && <p className="muted">{row.notes}</p>}
@@ -566,7 +576,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
         {!selected.length && <p className="muted">Selecione pelo menos uma despesa em reais que ainda não esteja vinculada.</p>}
         <div className="actions">
           {historyReview && <button type="button" onClick={() => { setHistoryReview(null); setAttachError(""); setShowHistory(true); }} disabled={locked}>Voltar ao histórico</button>}
-          <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>{attaching ? "Salvando…" : `${currentTarget ? "Adicionar" : "Salvar"} ${selected.length || ""} ${selected.length === 1 ? "despesa" : "despesas"} ${currentTarget ? "ao relatório" : "como avulsas"}`}</button>
+          <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>{attaching ? "Salvando…" : historyReview ? `Confirmar alocação (${selected.length})` : `${currentTarget ? "Adicionar" : "Salvar"} ${selected.length || ""} ${selected.length === 1 ? "despesa" : "despesas"} ${currentTarget ? "ao relatório" : "como avulsas"}`}</button>
         </div>
       </section>}
 
@@ -579,13 +589,13 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
         <div className="resultsHeader"><div><span className="sectionNumber">Histórico</span><h2>Seus comprovantes</h2><p>{historyLoading ? "Carregando…" : expenses.length ? "Edite um campo e clique em salvar." : "As próximas leituras aparecerão aqui."}</p></div>
           {expenses.length > 0 && <div className="actions"><button onClick={copyTable}>Copiar tabela</button><button onClick={() => downloadReceipts()}>Baixar comprovantes</button><button className="dark" onClick={exportCsv}>Baixar Excel (CSV)</button><button type="button" className="deleteAll" onClick={() => removeHistoryExpenses(expenses, true)} disabled={locked}>{clearingHistory ? "Limpando…" : "Limpar comprovantes"}</button></div>}
         </div>
-        {historyNotice && <p className={styles.notice} role="status">{historyNotice}</p>}
+        {historyNotice && <p className={styles.notice} role="status">{historyNotice}{allocatedReportId && <> <Link href={`/relatorios/${encodeURIComponent(allocatedReportId)}`}>Abrir relatório</Link></>}</p>}
         {expenses.length > 0 && <div className={styles.allocate}>
           <label>Relatório de destino<select value={historyTarget?.id ?? ""} onChange={(event) => setTargetId(event.target.value)} disabled={locked || reportTargets.length === 0}>
             <option value="">Selecione um relatório</option>
             {reportTargets.map((report) => <option key={report.id} value={report.id}>{report.report_code ? `${report.report_code} · ${report.name}` : report.name}</option>)}
           </select></label>
-          <button type="button" className="primary" onClick={startHistoryReview} disabled={locked || !historyTarget || !historyChosen.length}>Alocar despesas selecionadas{historyChosen.length > 0 ? ` (${historyChosen.length})` : ""}</button>
+          <button type="button" className="primary" onClick={startHistoryReview} disabled={locked || !historyTarget || !historyChosen.length}>Revisar alocação{historyChosen.length > 0 ? ` (${historyChosen.length})` : ""}</button>
           <p className="muted">{historyLoading ? "Carregando relatórios…" : reportTargetsUnavailable ? "Não foi possível consultar os relatórios. Feche e abra o histórico para tentar novamente." : reportTargets.length ? "Marque uma ou mais despesas livres e escolha o relatório. Você poderá revisar os dados antes de confirmar." : "Você ainda não tem um relatório aberto nesta empresa para receber despesas."}</p>
         </div>}
         {expenses.length > 0 ? <><div className="tableWrap"><table>

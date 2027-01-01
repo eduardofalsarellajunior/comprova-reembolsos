@@ -214,7 +214,10 @@ footer p { margin:0; }
 .googleMapCanvas.leaflet-container { isolation:isolate; }
 .mileageMapPin { display:grid; place-items:center; border:2px solid white; border-radius:50%; background:#174f84; color:white; font-weight:800; box-shadow:0 2px 5px #0005; }
 .looseExpensesWorkspace .reader { margin-top:14px; }
-.looseExpenseRow { grid-template-columns:minmax(130px,1.5fr) minmax(100px,1fr) 110px 110px 90px 70px; }
+.looseExpenseTools { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 12px; margin:12px 0 16px; }
+.looseExpenseTools label { display:grid; gap:4px; flex:1 1 220px; min-width:0; }
+.looseExpenseTools select { width:100%; min-width:0; }
+.looseExpenseTools p { flex-basis:100%; margin:0; }
 .selectExpenseList { display:flex; flex-direction:column; gap:6px; max-height:360px; overflow:auto; }
 .selectExpense { display:flex!important; align-items:flex-start; gap:10px; margin:0!important; padding:12px; border:1px solid var(--line); border-radius:9px; text-transform:none!important; letter-spacing:0!important; font-weight:500!important; }
 .selectExpense:hover { border-color:var(--green); background:#f8fcf9; }
@@ -272,6 +275,9 @@ footer p { margin:0; }
 .warningBox { padding:12px 14px; border:1px solid #e6c6a0; border-radius:9px; background:#fff7e8; color:#704b17; font-size:12px; }
 .reportExpenseList { display:grid; gap:7px; margin-bottom:18px; }
 .reportExpenseRow { display:grid; grid-template-columns:minmax(130px,1.5fr) minmax(100px,1fr) 110px 100px 90px auto; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:9px; font-size:11px; }
+.reportExpenseRow.looseExpenseRow { grid-template-columns:20px minmax(0,1.25fr) minmax(0,1fr) repeat(2,minmax(0,.85fr)) auto auto auto; }
+.looseExpenseRow > span, .looseExpenseRow .fileLink { min-width:0; overflow-wrap:anywhere; }
+.looseExpenseCheck input { width:16px; height:16px; }
 .reportExpenseRow strong { white-space:nowrap; text-align:right; }
 .reportExpenseRow>button:last-child { border:1px solid #d8a8a0; border-radius:7px; padding:6px 8px; background:#fff6f4; color:#9a4432; }
 .fileLink { border:0; padding:0; background:transparent; color:var(--green); font-size:11px; font-weight:800; text-align:left; text-decoration:underline; overflow-wrap:anywhere; }
@@ -361,6 +367,7 @@ footer p { margin:0; }
   .reportAllocationRow { grid-template-columns:1fr 120px; }
   .reportAllocationRow button { grid-column:1/-1; justify-self:start; }
   .reportExpenseRow { grid-template-columns:1fr 1fr; }
+  .reportExpenseRow.looseExpenseRow { grid-template-columns:1fr 1fr; }
   .reportExpenseRow .fileLink { grid-column:1/-1; }
   .reportExpenseRow strong { text-align:left; }
   .flowStep { grid-template-columns:1fr; }
