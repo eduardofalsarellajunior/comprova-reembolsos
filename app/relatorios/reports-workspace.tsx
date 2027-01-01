@@ -152,9 +152,11 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
     ]);
     if (expenseResult.error || memberResult.error || projectResult.error || methodResult.error || categoryResult.error || mileageResult.error || mileageLinkResult.error) throw new Error("Não foi possível carregar os dados do relatório.");
     const reportPayload = reportResult.payload;
-    setReports(reportPayload.reports || []);
-    const linkedExpenseIds = new Set((reportPayload.reports || []).flatMap((report) => report.report_expenses || []).map((row) => row.expense_id));
-    setSelectedExpenses((current) => current.filter((expenseId) => !linkedExpenseIds.has(expenseId)));
+    if (!reportResult.error) {
+      setReports(reportPayload.reports);
+      const linkedExpenseIds = new Set(reportPayload.reports.flatMap((report) => report.report_expenses || []).map((row) => row.expense_id));
+      setSelectedExpenses((current) => current.filter((expenseId) => !linkedExpenseIds.has(expenseId)));
+    }
     setExpenses((expenseResult.data || []) as Expense[]);
     setMembers((memberResult.data || []) as Member[]);
     setProjects((projectResult.data || []) as CatalogItem[]);
@@ -580,9 +582,12 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
             <section className="modal aiExpenseModal" role="dialog" aria-modal="true" aria-labelledby="ai-expense-title">
               <button className="modalClose" type="button" aria-label="Fechar despesas por IA" disabled={busy} onClick={() => setAiModalOpen(false)}>×</button>
               <span className="modalEyebrow">Leitura inteligente</span><h2 id="ai-expense-title">Adicionar despesas por IA</h2><p>Envie imagens ou PDFs, confira os campos identificados e envie as despesas selecionadas ao relatório.</p>
-              <ReceiptWorkspace key={activeReport.id} reportId={activeReport.id} reportName={activeReport.name} currency={activeReport.currency} userId={userId}
+              <ReceiptWorkspace key={activeReport.id} reportId={activeReport.id} reportName={activeReport.name} companyId={companyId} currency={activeReport.currency} userId={userId}
                 knownLinkedIds={linkedIds} categoryOptions={expenseCategories.map((entry) => entry.name)} disabled={busy} initialOpen
-                onBusyChange={setBusy} onRefresh={async () => { await refreshData(companyId); }} onAttached={() => setAiModalOpen(false)} />
+                onBusyChange={setBusy} onRefresh={async () => { await refreshData(companyId); }} onAttached={(count, refreshed) => {
+                  setAiModalOpen(false);
+                  setNotice(`${count === 1 ? "1 despesa adicionada" : `${count} despesas adicionadas`} ao relatório. ${refreshed ? "O relatório continua aberto." : "Atualize a página para ver a lista atualizada."}`);
+                }} />
             </section>
           </div>}
         </>}

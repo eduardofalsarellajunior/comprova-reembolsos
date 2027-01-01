@@ -10,7 +10,6 @@ Copie `.env.example` para `.env.local` e configure:
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: chave pública do Supabase.
 - `GEOAPIFY_API_KEY`: chave privada de servidor para o piloto de mapa, sugestões de endereços no Brasil e cálculo de percurso. Não use prefixo `NEXT_PUBLIC_`. O fluxo novo não exige chaves do Google.
 - `OPENAI_API_KEY`: chave privada usada somente pela rota no servidor.
-- `VEXPENSES_API_TOKEN`: token público da empresa na VExpenses, usado somente no servidor.
 - `SUPABASE_SERVICE_ROLE_KEY`: somente para rotas de servidor/worker; nunca vai para o navegador.
 - `INTEGRATION_ENCRYPTION_KEY`: segredo de 32 bytes/base64 para proteger tokens da Conta Azul.
 - `CONTA_AZUL_CLIENT_ID`, `CONTA_AZUL_CLIENT_SECRET` e `CONTA_AZUL_REDIRECT_URI`: credenciais OAuth da aplicação Conta Azul.
@@ -20,7 +19,7 @@ Para configurar uma aplicação OAuth **separada** do Painel de Resultados e tes
 
 No Supabase destino, o schema `comprova` precisa ser incluído em **API > Exposed schemas**. O bucket `comprova-documents` deve permanecer privado, e as tabelas do schema `comprova` devem manter RLS habilitado.
 
-A integração com a VExpenses identifica o usuário pelo mesmo e-mail utilizado no login, carrega categorias e relatórios abertos e exige confirmação antes de criar cada despesa real.
+No histórico de comprovantes, selecione as despesas, escolha um relatório aberto e revise os dados antes de confirmar a alocação.
 
 ### Teste do Geoapify
 

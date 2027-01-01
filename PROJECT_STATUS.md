@@ -2,6 +2,8 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
+**Leitura por IA — inclusão e alocação corrigidas em desenvolvimento (01/01/2027):** a confirmação mostra erros na revisão e o resultado no relatório. No histórico, marque despesas avulsas e escolha um relatório aberto seu da mesma empresa; a alocação não envia para aprovação. A integração antiga foi retirada da interface e das rotas, sem apagar registros de despesas, sem alterar o Conta Azul e sem publicar esta revisão.
+
 **Leitura por IA — limpeza corrigida em desenvolvimento (01/01/2027):** a ação no histórico exclui apenas despesas lidas livres do usuário, preserva vínculos com relatórios e só remove arquivos sem referências. Cancelamento e lote misto verificados em navegador local com dados fictícios. A migration e a publicação da interface ainda não foram feitas em produção.
 
 **Em produção — primeiro acesso e consultores (31/12/2026):** cadastro por e-mail independente do Office 365, confirmação/recuperação e liberação de perfil/projetos por administrador. Novos não administradores cadastrados na interface começam restritos aos projetos vinculados por padrão; Administradores mantêm todos os projetos ativos. Reembolsos de Administradores exigem outro Administrador apto. Veja [o roteiro de acesso](docs/ACESSO-INEPAD.md). Publicação e migração confirmadas; lista de URLs do Auth e entrega real do e-mail de recuperação ainda não verificadas.
@@ -86,7 +88,7 @@
 | Sessão | Supabase Auth com e-mail/senha e fluxo para Microsoft/Office 365. Sessão e acesso encadeados à identidade e aos vínculos da empresa; quatro perfis: administrador, aprovador, colaborador e financeiro. |
 | Banco e arquivos | Supabase compartilhado de destino, project ref `xammlyxakxrysjrzdbeq`, schema exclusivo `comprova` exposto na Data API com RLS. Buckets privados `comprova-documents`, `comprova-uploads` e `comprova-recordings`. Configuração de acesso em `lib/supabase`; migrations em `supabase/migrations`. |
 | Negócio | `app/api/analyze` aciona o serviço de leitura no servidor; `app/api/reports`, `approval-flows`, `approvals` e `policies` servem os fluxos. `app/api/maps/route` é o Google Routes legado. O piloto `app/api/maps/geoapify` autentica e limita mapa, sugestões e rotas. O banco valida papéis, submissão, decisões e política de quilometragem. |
-| Integrações | `app/api/vexpenses` e `lib/vexpenses.ts` suportam consulta/envio e o fluxo assistido; anexos podem exigir a interface da VExpenses. `app/api/integrations/conta-azul` tem base de OAuth/mapeamento/fila; produção não foi ativada. `vercel.json` está vazio de cron. |
+| Integrações | `app/api/integrations/conta-azul` contém OAuth, catálogos e fila de reembolsos aprovada. Na versão em desenvolvimento, a integração legada de despesas foi removida; os registros históricos estão preservados. `vercel.json` está vazio de cron. |
 | Deploy | GitHub integrado à Vercel; push a `main` pode disparar produção. Setup e nomes de variáveis em [README.md](README.md); configuração de credenciais é independente por ambiente/conta. |
 
 ## Redesign — INEPAD Reembolso
@@ -94,7 +96,7 @@
 - A raiz `/` redireciona para `/relatorios`; `/login` reúne acesso por e-mail/senha e Office 365. Parâmetros conhecidos do retorno OAuth podem seguir para Relatórios sem aceitar um destino externo.
 - Barra principal lateral recolhível e navegação comum a **Relatórios**, **Despesas Avulsas**, **Aprovações** e **Configurações**. Em Configurações há um segundo painel pesquisável e o conteúdo da seção escolhida. Os perfis e permissões de empresa são os mesmos do trabalho anterior.
 - A leitura e a revisão de imagens/PDFs estão dentro do relatório em edição. O vínculo exige escolha explícita; não envia para aprovação. Lançamento manual, caixa de entrada e histórico de comprovantes continuam disponíveis.
-- Visuais de marca vieram do ZIP enviado pelo usuário. Logo e ícone estão em `public/inepad-reembolso/`. `comprova` continua sendo o nome técnico do schema e dos prefixes de Storage; o pacote para o robô VExpenses mantém seu formato de compatibilidade.
+- Visuais de marca vieram do ZIP enviado pelo usuário. Logo e ícone estão em `public/inepad-reembolso/`. `comprova` continua sendo o nome técnico do schema e dos prefixes de Storage.
 - Validação local: build Next/TypeScript, ESLint, smoke HTTP, teste dos perfis de Configurações e navegação em Chromium desktop/celular passaram. O teste de comprovantes usou dados e OCR simulados; não validou serviços de produção.
 - A migration `20261116181505_comprova_organization_settings.sql` foi aplicada após aprovação em 17/11 (histórico Supabase `20261117160746`), antes da liberação da interface. As três tabelas novas têm RLS, e a carga INEPAD tem 3 departamentos/23 cargos. Usuários Auth e arquivos não foram alterados.
 - Smoke no domínio de produção: raiz redireciona para `/relatorios`; `/login` exibe a marca; Relatórios, Configurações, Aprovações e a imagem da logo respondem 200; APIs de relatórios e leitura recusam com 401 sem sessão. Não houve teste de Office 365 ou OCR reais.

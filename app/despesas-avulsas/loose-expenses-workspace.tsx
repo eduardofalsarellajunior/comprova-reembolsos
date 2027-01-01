@@ -124,7 +124,7 @@ export default function LooseExpensesWorkspace() {
         </div>)}</div> : <p className="muted">Nenhuma despesa avulsa no momento.</p>}
       </section>
       {!!companyId && <section className="reportCard"><h2>Adicionar despesas por IA</h2><p className="muted">Envie imagens ou PDFs, confira a leitura e salve as despesas sem vinculá-las a um relatório.</p>
-        <ReceiptWorkspace key={companyId} currency="BRL" userId={userId} knownLinkedIds={linkedIds} categoryOptions={categories.map((entry) => entry.name)} disabled={busy} standalone initialOpen
+        <ReceiptWorkspace key={companyId} companyId={companyId} currency="BRL" userId={userId} knownLinkedIds={linkedIds} categoryOptions={categories.map((entry) => entry.name)} disabled={busy} standalone initialOpen
           onBusyChange={setBusy} onRefresh={() => refreshData(companyId, userId)} />
       </section>}
     </section>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, money, supabase, type Member } from "@/lib/workspace-browser";
+import { money, supabase, type Member } from "@/lib/workspace-browser";
 import ContaAzulSettings from "./conta-azul-settings";
 
 type Department = { id: string; name: string; position?: number };
@@ -104,20 +104,9 @@ export function CompanyFinance({ companyId }: { companyId: string }) {
 }
 
 export function IntegrationSettings({ companyId }: { companyId: string }) {
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function checkVExpenses() {
-    setBusy(true); setNotice("");
-    try { await api("/api/vexpenses/context"); setNotice("A VExpenses respondeu para sua conta atual."); }
-    catch (error) { setNotice(errorMessage(error)); }
-    finally { setBusy(false); }
-  }
   return <section className="reportCard">
     <h2>Serviços conectados</h2>
     <div className="settingsRecords">
-      <article className="settingsRecord"><div className="settingsRecordHeading"><div><strong>VExpenses</strong><p>Consulte a disponibilidade da integração para sua conta. A verificação não cria despesas.</p></div><button className="settingsButton" type="button" disabled={busy} onClick={() => void checkVExpenses()}>Verificar conexão</button></div>
-        {notice && <p role="status">{notice}</p>}
-      </article>
       <article className="settingsRecord"><strong>Microsoft 365</strong><p>O vínculo é individual e fica em <Link href="/configuracoes?secao=seguranca">Minha conta → Segurança</Link>.</p></article>
       <ContaAzulSettings companyId={companyId} />
     </div>

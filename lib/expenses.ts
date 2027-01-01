@@ -4,7 +4,6 @@ export const categories = [
 ] as const;
 
 export type Confidence = "alta" | "media" | "baixa";
-export type VexpensesStatus = "not_sent" | "sending" | "sent" | "error";
 
 export type Expense = {
   id: string;
@@ -20,11 +19,6 @@ export type Expense = {
   confidence: Confidence;
   notes: string;
   createdAt: string;
-  vexpensesStatus: VexpensesStatus;
-  vexpensesExpenseId: number | null;
-  vexpensesReportId: number | null;
-  vexpensesError: string;
-  vexpensesSentAt: string | null;
 };
 
 export const expenseSchema = {

@@ -2,7 +2,7 @@
 
 import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Expense } from "@/lib/expenses";
-import { formatBrlInput, hasExpenseFields, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
+import { formatBrlInput, hasExpenseFields, isReportDate, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { api, supabase } from "@/lib/workspace-browser";
 import styles from "./receipt-workspace.module.css";
@@ -45,21 +45,14 @@ type ExpenseRow = {
   confidence: "alta" | "media" | "baixa";
   notes: string;
   created_at: string;
-  vexpenses_status?: "not_sent" | "sending" | "sent" | "error";
-  vexpenses_expense_id?: number | null;
-  vexpenses_report_id?: number | null;
-  vexpenses_error?: string | null;
-  vexpenses_sent_at?: string | null;
   receipts?: ReceiptSummary;
 };
 
 type ReceiptSummary = { file_name: string; storage_path: string };
-type VexpensesContext = {
-  configured: boolean;
-  member: { id: number; companyId: number; name: string; email: string };
-  expenseTypes: { id: number; description: string; active: boolean }[];
-  reports: { id: number; description: string; status: string; userId: number }[];
-};
+type ReceiptTarget = { id: string; name: string; report_code: string | null };
+type HistoryReview = { target: ReceiptTarget; ids: string[]; selectedIds: string[] };
+const normalizeLabel = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const isReadInReais = (value: string) => ["brl", "r$", "real", "reais"].includes(normalizeLabel(value));
 
 function mapExpense(row: ExpenseRow, receipt: ReceiptSummary): Expense {
   return {
@@ -76,17 +69,13 @@ function mapExpense(row: ExpenseRow, receipt: ReceiptSummary): Expense {
     confidence: row.confidence || "baixa",
     notes: row.notes || "",
     createdAt: row.created_at,
-    vexpensesStatus: row.vexpenses_status || "not_sent",
-    vexpensesExpenseId: row.vexpenses_expense_id ?? null,
-    vexpensesReportId: row.vexpenses_report_id ?? null,
-    vexpensesError: row.vexpenses_error || "",
-    vexpensesSentAt: row.vexpenses_sent_at || null,
   };
 }
 
 type ReceiptWorkspaceProps = {
   reportId?: string;
   reportName?: string;
+  companyId: string;
   currency: string;
   userId: string;
   knownLinkedIds: ReadonlySet<string>;
@@ -97,12 +86,14 @@ type ReceiptWorkspaceProps = {
   standalone?: boolean;
   onBusyChange: (busy: boolean) => void;
   onRefresh: () => Promise<void>;
-  onAttached?: () => void;
+  onAttached?: (count: number, refreshed: boolean) => void;
 };
 
-export default function ReceiptWorkspace({ reportId = "", reportName = "", currency, userId, knownLinkedIds, categoryOptions, disabled, initialOpen, initialHistoryOpen = false, standalone = false, onBusyChange, onRefresh, onAttached }: ReceiptWorkspaceProps) {
+export default function ReceiptWorkspace({ reportId = "", reportName = "", companyId, currency, userId, knownLinkedIds, categoryOptions, disabled, initialOpen, initialHistoryOpen = false, standalone = false, onBusyChange, onRefresh, onAttached }: ReceiptWorkspaceProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const clearingRef = useRef(false);
+  const attachingRef = useRef(false);
+  const attachErrorRef = useRef<HTMLParagraphElement>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [batchIds, setBatchIds] = useState<string[]>([]);
@@ -114,29 +105,30 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
   const [historyLoading, setHistoryLoading] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
   const [historyNotice, setHistoryNotice] = useState("");
+  const [historySelection, setHistorySelection] = useState<string[]>([]);
+  const [reportTargets, setReportTargets] = useState<ReceiptTarget[]>([]);
+  const [reportTargetsUnavailable, setReportTargetsUnavailable] = useState(false);
+  const [targetId, setTargetId] = useState(reportId);
+  const [historyReview, setHistoryReview] = useState<HistoryReview | null>(null);
   const [showHistory, setShowHistory] = useState(initialHistoryOpen);
   const [notice, setNotice] = useState("");
-  const [vexpensesContext, setVexpensesContext] = useState<VexpensesContext | null>(null);
-  const [vexpensesLoading, setVexpensesLoading] = useState(false);
-  const [vexpensesMessage, setVexpensesMessage] = useState("");
-  const [sendExpense, setSendExpense] = useState<Expense | null>(null);
-  const [selectedReportId, setSelectedReportId] = useState("");
-  const [selectedExpenseTypeId, setSelectedExpenseTypeId] = useState("");
-  const [manualReportName, setManualReportName] = useState("");
-  const [defaultCostCenter, setDefaultCostCenter] = useState("Comercial");
-  const [defaultPaymentMethod, setDefaultPaymentMethod] = useState("Cartão Pessoal");
-  const [sendingToVexpenses, setSendingToVexpenses] = useState(false);
-  const [assistedError, setAssistedError] = useState("");
-
-  const selectedReport = useMemo(() => vexpensesContext?.reports.find((report) => report.id.toString() === selectedReportId), [selectedReportId, vexpensesContext]);
-  const selectedExpenseType = useMemo(() => vexpensesContext?.expenseTypes.find((type) => type.id.toString() === selectedExpenseTypeId), [selectedExpenseTypeId, vexpensesContext]);
+  const [attaching, setAttaching] = useState(false);
+  const [attachError, setAttachError] = useState("");
 
   const total = useMemo(() => expenses.reduce((sum, row) => sum + (parsePositiveBrl(amountDrafts[row.id] ?? row.amount) || 0), 0), [expenses, amountDrafts]);
-  const batch = new Set(batchIds);
+  const batch = new Set(historyReview?.ids ?? batchIds);
   const justRead = expenses.filter((row) => batch.has(row.id));
   const isLinked = (row: Expense) => knownLinkedIds.has(row.id) || attachedIds.includes(row.id);
-  const isProtected = (row: Expense) => isLinked(row) || row.vexpensesStatus === "sending" || row.vexpensesStatus === "sent" || row.vexpensesExpenseId != null;
-  const selected = justRead.filter((row) => selectedIds.includes(row.id) && !isLinked(row) && row.currency === currency);
+  const usableCurrency = (row: Expense) => row.currency === currency || (currency === "BRL" && isReadInReais(row.currency));
+  const reviewSelection = historyReview?.selectedIds ?? selectedIds;
+  const selected = justRead.filter((row) => reviewSelection.includes(row.id) && !isLinked(row) && usableCurrency(row));
+  const historyChosen = expenses.filter((row) => historySelection.includes(row.id) && !isLinked(row) && usableCurrency(row));
+  const historyTarget = reportTargets.find((report) => report.id === targetId);
+  const currentTarget = historyReview?.target ?? (standalone ? null : { id: reportId, name: reportName });
+
+  useEffect(() => {
+    if (attachError) attachErrorRef.current?.focus();
+  }, [attachError]);
 
   useEffect(() => {
     if (initialHistoryOpen) void loadHistory();
@@ -149,15 +141,42 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
     return draft === undefined ? row : { ...row, amount: parsePositiveBrl(draft) };
   }
 
+  function prepareReview(row: Expense) {
+    const normalized = normalizeLabel(row.category);
+    const matches = categoryOptions.filter((entry) => normalizeLabel(entry) === normalized);
+    return {
+      ...row,
+      currency: usableCurrency(row) ? currency : row.currency,
+      category: categoryOptions.includes(row.category) ? row.category : matches.length === 1 ? matches[0] : row.category,
+    };
+  }
+
+  function startHistoryReview() {
+    if (locked || !historyTarget || !historyChosen.length) return;
+    if (historyChosen.length > 200) {
+      setHistoryNotice("Selecione até 200 despesas por alocação.");
+      return;
+    }
+    const ids = historyChosen.map((row) => row.id);
+    const reviewed = new Map(historyChosen.map((row) => [row.id, prepareReview(row)]));
+    setAttachError("");
+    setHistoryNotice("");
+    setExpenses((current) => current.map((row) => reviewed.get(row.id) ?? row));
+    setHistoryReview({ target: historyTarget, ids, selectedIds: ids });
+    setShowHistory(false);
+  }
+
   async function loadHistory() {
     setHistoryLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("expenses")
-        .select("*, receipts!inner(file_name, storage_path)")
-        .eq("user_id", userId)
-        .eq("entry_source", "ocr")
-        .order("created_at", { ascending: false });
+      const [{ data, error }, targets] = await Promise.all([
+        supabase.from("expenses").select("*, receipts!inner(file_name, storage_path)")
+          .eq("user_id", userId).eq("entry_source", "ocr").order("created_at", { ascending: false }),
+        supabase.from("reports").select("id,name,report_code")
+          .eq("owner_id", userId).eq("company_id", companyId).eq("currency", currency).in("status", ["draft", "rejected"]).order("name"),
+      ]);
+      setReportTargets(targets.error ? [] : (targets.data || []) as ReceiptTarget[]);
+      setReportTargetsUnavailable(Boolean(targets.error));
       if (error) throw error;
       const history = ((data || []) as ExpenseRow[])
         .map((row) => mapExpense(row, row.receipts!))
@@ -173,103 +192,6 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
     }
   }
 
-  async function authenticatedFetch(url: string, init?: RequestInit) {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
-    return fetch(url, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...init?.headers } });
-  }
-
-  async function loadVexpensesContext() {
-    setVexpensesLoading(true);
-    try {
-      const response = await authenticatedFetch("/api/vexpenses/context");
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Não foi possível conectar à VExpenses.");
-      setVexpensesContext(payload);
-      setVexpensesMessage(`Conectado como ${payload.member.name || payload.member.email}.`);
-    } catch (error) {
-      setVexpensesContext(null);
-      setVexpensesMessage(error instanceof Error ? error.message : "Não foi possível conectar à VExpenses.");
-    } finally { setVexpensesLoading(false); }
-  }
-
-  function openSendModal(row: Expense) {
-    setAssistedError("");
-    setSendExpense(reviewedExpense(row));
-    const firstReport = vexpensesContext?.reports[0];
-    setSelectedReportId(firstReport?.id?.toString() || "");
-    setManualReportName(firstReport?.description || "");
-    const matchingType = vexpensesContext?.expenseTypes.find((type) => type.description.toLocaleLowerCase("pt-BR").includes(row.category.toLocaleLowerCase("pt-BR")));
-    setSelectedExpenseTypeId((matchingType?.id || vexpensesContext?.expenseTypes[0]?.id || "").toString());
-  }
-
-  function formatExpenseForVexpenses(row: Expense) {
-    row = reviewedExpense(row);
-    return [
-      `Arquivo: ${row.sourceFile}`,
-      `Fornecedor: ${row.supplier || ""}`,
-      `Data: ${row.date || ""}`,
-      `Valor: ${row.amount === null ? "" : row.amount.toFixed(2).replace(".", ",")}`,
-      `Categoria INEPAD Reembolso: ${row.category || ""}`,
-      `Categoria VExpenses: ${selectedExpenseType?.description || ""}`,
-      `Relatório VExpenses: ${manualReportName || selectedReport?.description || ""}`,
-      `Centro de custos: ${defaultCostCenter}`,
-      `Forma de pagamento: ${defaultPaymentMethod}`,
-      `Reembolsável: Sim`,
-      `Descrição: ${row.description || ""}`,
-      `Observações: ${row.notes || ""}`,
-    ].join("\n");
-  }
-
-  function guessVexpensesTypeName(row: Expense) {
-    const fromSelected = selectedExpenseType?.description;
-    if (sendExpense?.id === row.id && fromSelected) return fromSelected;
-    const matchingType = vexpensesContext?.expenseTypes.find((type) => type.description.toLocaleLowerCase("pt-BR").includes(row.category.toLocaleLowerCase("pt-BR")));
-    return matchingType?.description || row.category || "Outros";
-  }
-
-  async function buildLaunchItem(row: Expense) {
-    const { data, error } = await supabase.storage.from(DOCUMENTS_BUCKET).createSignedUrl(row.storagePath, 60 * 60);
-    if (error || !data) throw new Error(`Não foi possível gerar link do comprovante ${row.sourceFile}.`);
-    return {
-      id: row.id,
-      arquivo: row.sourceFile,
-      comprovante_url_temporaria: data.signedUrl,
-      fornecedor: row.supplier || "",
-      data: row.date || "",
-      valor: row.amount,
-      moeda: row.currency || "BRL",
-      categoria_comprova: row.category || "",
-      tipo_vexpenses: guessVexpensesTypeName(row),
-      relatorio_vexpenses: manualReportName || selectedReport?.description || "",
-      centro_de_custos: defaultCostCenter,
-      forma_de_pagamento: defaultPaymentMethod,
-      reembolsavel: true,
-      descricao: row.description || row.supplier || row.sourceFile,
-      observacoes: row.notes || "",
-      confianca_leitura: row.confidence,
-    };
-  }
-
-  async function copyRobotPackage(rows: Expense[] = expenses) {
-    if (!rows.length) return;
-    try {
-      const items = await Promise.all(rows.map((row) => buildLaunchItem(reviewedExpense(row))));
-      const payload = {
-        origem: "COMPROVA",
-        destino: "VExpenses",
-        instrucao: "Abrir o relatório informado na VExpenses, adicionar cada item como Despesa manual, anexar comprovante_url_temporaria e criar a despesa. Não enviar o relatório para aprovação.",
-        gerado_em: new Date().toISOString(),
-        total_despesas: items.length,
-        despesas: items,
-      };
-      await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-      setNotice(`Pacote do robô copiado com ${items.length} despesa(s). Os links dos comprovantes valem por 1 hora.`);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Não foi possível copiar o pacote do robô.");
-    }
-  }
 
   async function downloadReceipts(rows: Expense[] = expenses) {
     if (!rows.length) return;
@@ -287,37 +209,12 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
         link.remove();
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
-      setNotice(`${rows.length} comprovante(s) enviado(s) para download. Aguarde a conclusão antes de anexar no VExpenses.`);
+      setNotice(`${rows.length} comprovante(s) enviado(s) para download.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível baixar os comprovantes.");
     }
   }
 
-  async function copyExpenseForVexpenses(row: Expense) {
-    await navigator.clipboard.writeText(formatExpenseForVexpenses(row));
-    setNotice("Dados da despesa copiados para lançamento na VExpenses.");
-  }
-
-  function openVexpenses() {
-    window.open("https://app.vexpenses.com/", "_blank", "noopener,noreferrer");
-  }
-
-  async function prepareAssistedLaunch() {
-    if (!sendExpense) return;
-    setSendingToVexpenses(true);
-    setAssistedError("");
-    try {
-      const saved = await saveExpense(sendExpense, setAssistedError);
-      if (!saved) return;
-      await copyExpenseForVexpenses(saved);
-      openVexpenses();
-      setNotice("Dados copiados e VExpenses aberta. Anexe o comprovante original pela plataforma.");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Não foi possível preparar o lançamento.";
-      setAssistedError(message);
-      setNotice(message);
-    } finally { setSendingToVexpenses(false); }
-  }
 
   function addFiles(list: FileList | File[]) {
     if (disabled || processing || historyLoading) return;
@@ -335,12 +232,13 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
   }
 
   async function analyze() {
-    if (disabled || processing || historyLoading) return;
+    if (locked || historyReview) return;
     const queue = files.filter((item) => item.status === "pronto" || item.status === "erro");
     if (!queue.length) return;
     setProcessing(true);
     onBusyChange(true);
     setNotice("");
+    setAttachError("");
     let processed = 0;
     let failures = 0;
     let rowsRead = 0;
@@ -381,7 +279,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
             method: "POST",
             body: JSON.stringify({ receiptId: savedReceipt.id }),
           })).expenses;
-          const rows = (response || []).map((row) => mapExpense(row, savedReceipt));
+          const rows = (response || []).map((row) => prepareReview(mapExpense(row, savedReceipt)));
           const ids = rows.map((row) => row.id);
           setExpenses((current) => [...rows.filter((row) => !current.some((entry) => entry.id === row.id)), ...current]);
           setBatchIds((current) => Array.from(new Set([...current, ...ids])));
@@ -406,44 +304,67 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
   }
 
   async function attachReadExpenses() {
-    if (disabled || processing || historyLoading || !selected.length) return;
-    const rows = selected.map((row) => ({
-      ...row,
-      supplier: row.supplier.trim(),
-      amount: parsePositiveBrl(amountDrafts[row.id] ?? String(row.amount ?? "")),
-    }));
-    const invalid = rows.find((row) => !row.supplier || !row.date || !categoryOptions.includes(row.category) || row.amount === null || !validExpenseDescription(row.description));
-    if (invalid) {
-      setNotice(`Confira fornecedor, data, tipo de despesa, descrição e valor positivo em reais de “${invalid.sourceFile}”, ou desmarque a despesa.`);
+    if (locked || attachingRef.current || !selected.length) return;
+    if (currentTarget && selected.length > 200) {
+      setAttachError("Selecione até 200 despesas por vez. As demais ficam disponíveis para incluir depois.");
       return;
     }
-    setProcessing(true);
+    const rows = selected.map((row) => {
+      const reviewed = prepareReview(reviewedExpense(row));
+      return { ...reviewed, supplier: reviewed.supplier.trim(), description: reviewed.description.trim(), amount: parsePositiveBrl(reviewed.amount) };
+    });
+    for (const row of rows) {
+      const missing = [
+        !row.supplier && "fornecedor",
+        (!row.date || !isReportDate(row.date)) && "data",
+        row.amount === null && "valor positivo em reais",
+        !categoryOptions.includes(row.category) && "tipo de despesa cadastrado",
+        !validExpenseDescription(row.description) && "descrição",
+      ].filter(Boolean);
+      if (missing.length) {
+        setAttachError(`Revise ${missing.join(", ")} em “${row.sourceFile}” ou desmarque essa despesa para continuar.`);
+        return;
+      }
+    }
+    attachingRef.current = true;
+    setAttaching(true);
     onBusyChange(true);
     setNotice("");
+    setAttachError("");
     try {
-      for (const row of rows) await persistExpense(row);
+      for (const row of rows) {
+        try { await persistExpense(row); } catch { throw new Error(`Não foi possível salvar a revisão de “${row.sourceFile}”. Tente novamente.`); }
+      }
       const savedRows = new Map(rows.map((row) => [row.id, row]));
       setExpenses((current) => current.map((row) => savedRows.get(row.id) ?? row));
       const ids = new Set(rows.map((row) => row.id));
-      if (!standalone) {
-        await api(`/api/reports/${encodeURIComponent(reportId)}/expenses`, {
+      if (currentTarget) {
+        const result = await api<{ count?: number }>(`/api/reports/${encodeURIComponent(currentTarget.id)}/expenses`, {
           method: "POST",
           body: JSON.stringify({ expenseIds: rows.map((row) => row.id) }),
         });
+        if (result.count !== rows.length) throw new Error("Não foi possível confirmar todas as despesas no relatório. Confira a lista antes de tentar novamente.");
         setAttachedIds((current) => [...current, ...ids]);
       }
       setSelectedIds((current) => current.filter((id) => !ids.has(id)));
-      setNotice(standalone
-        ? `${rows.length} despesa(s) salva(s) como avulsa(s). Você poderá atribuí-las a um relatório depois.`
-        : `${rows.length} despesa(s) vinculada(s) a “${reportName}”. O relatório não foi enviado para aprovação.`);
-      try { await onRefresh(); } catch {
-        setNotice("Despesas vinculadas. Atualize a página para vê-las no relatório.");
+      const refreshed = await onRefresh().then(() => true, () => false);
+      if (historyReview) {
+        setHistorySelection((current) => current.filter((id) => !ids.has(id)));
+        setHistoryReview(null);
+        setShowHistory(true);
+        setHistoryNotice(`${rows.length === 1 ? "1 despesa alocada" : `${rows.length} despesas alocadas`} a “${historyReview.target.name}”.${refreshed ? "" : " Atualize a página para ver os vínculos."}`);
+      } else if (currentTarget) {
+        onAttached?.(rows.length, refreshed);
+      } else {
+        setNotice(refreshed
+          ? `${rows.length} despesa(s) salva(s) como avulsa(s). Você poderá atribuí-las a um relatório depois.`
+          : "Despesas salvas. Atualize a página para vê-las em Despesas Avulsas.");
       }
-      if (!standalone) onAttached?.();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Não foi possível vincular as despesas.");
+      setAttachError(error instanceof Error ? error.message : "Não foi possível vincular as despesas.");
     } finally {
-      setProcessing(false);
+      attachingRef.current = false;
+      setAttaching(false);
       onBusyChange(false);
     }
   }
@@ -479,7 +400,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
     if (error || !data?.length) throw new Error("Esta despesa está bloqueada por um relatório enviado ou não pôde ser salva.");
   }
 
-  async function saveExpense(row: Expense, onError?: (message: string) => void) {
+  async function saveExpense(row: Expense) {
     try {
       row = reviewedExpense(row);
       if (!hasExpenseFields(row) || !categoryOptions.includes(row.category)) throw new Error("Selecione o tipo de despesa e informe descrição e valor positivo em reais.");
@@ -492,19 +413,18 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
     } catch (error) {
       const message = error instanceof Error ? error.message : "Não foi possível salvar a despesa.";
       setNotice(message);
-      onError?.(message);
       return null;
     }
   }
 
   async function removeHistoryExpenses(rows: Expense[], bulk = false) {
     if (locked || clearingRef.current) return;
-    const ids = rows.filter((row) => !isProtected(row)).map((row) => row.id);
+    const ids = rows.filter((row) => !isLinked(row)).map((row) => row.id);
     if (!ids.length) {
-      setHistoryNotice("Nenhuma leitura livre para excluir. As despesas vinculadas ou já enviadas foram preservadas.");
+      setHistoryNotice("Nenhuma leitura livre para excluir. As despesas vinculadas foram preservadas.");
       return;
     }
-    if (bulk && !window.confirm(`Excluir as ${ids.length} despesa(s) lida(s) por IA e não vinculada(s)? Despesas vinculadas a relatórios ou já enviadas serão preservadas. Esta ação não pode ser desfeita.`)) return;
+    if (bulk && !window.confirm(`Excluir as despesas selecionáveis do histórico de leitura por IA (até ${ids.length})? As despesas vinculadas a relatórios serão preservadas. Esta ação não pode ser desfeita.`)) return;
 
     clearingRef.current = true;
     setClearingHistory(true);
@@ -542,6 +462,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
         setExpenses((current) => current.filter((row) => !deleted.has(row.id)));
         setBatchIds((current) => current.filter((id) => !deleted.has(id)));
         setSelectedIds((current) => current.filter((id) => !deleted.has(id)));
+        setHistorySelection((current) => current.filter((id) => !deleted.has(id)));
         setAmountDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !deleted.has(id))));
         setFiles((current) => current.flatMap<PendingFile>((item) =>
           !item.receipt || !paths.has(item.receipt.storage_path) ? [item]
@@ -588,7 +509,8 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
     URL.revokeObjectURL(url);
   }
 
-  const locked = disabled || processing || historyLoading || clearingHistory;
+  const locked = disabled || processing || historyLoading || clearingHistory || attaching;
+  const uploadLocked = locked || historyReview !== null;
   const hasQueue = files.some((item) => item.status === "pronto" || item.status === "erro");
 
   return (
@@ -597,33 +519,36 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
         <span><strong>Ler comprovantes</strong><small>{standalone ? "Extraia despesas e mantenha-as disponíveis para atribuição futura." : "Extraia despesas de imagens ou PDFs para este relatório."}</small></span>
       </summary>
       <div className={styles.body}>
-      <div className={`${styles.dropzone} ${dragging ? styles.dragging : ""}`} onDragOver={(event) => { event.preventDefault(); if (!locked) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
-        <input ref={inputRef} type="file" multiple hidden disabled={locked} accept={acceptedTypes.join(",")} onChange={(event: ChangeEvent<HTMLInputElement>) => { if (event.target.files) addFiles(event.target.files); event.target.value = ""; }} />
+      <div className={`${styles.dropzone} ${dragging ? styles.dragging : ""}`} onDragOver={(event) => { event.preventDefault(); if (!uploadLocked) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); if (!uploadLocked) onDrop(event); }}>
+        <input ref={inputRef} type="file" multiple hidden disabled={uploadLocked} accept={acceptedTypes.join(",")} onChange={(event: ChangeEvent<HTMLInputElement>) => { if (event.target.files) addFiles(event.target.files); event.target.value = ""; }} />
         <div><strong>Solte seus comprovantes aqui</strong><small>JPG, PNG, WebP ou PDF · até 20 MB por arquivo</small></div>
-        <button type="button" onClick={() => inputRef.current?.click()} disabled={locked}>Escolher arquivos</button>
+        <button type="button" onClick={() => inputRef.current?.click()} disabled={uploadLocked}>Escolher arquivos</button>
       </div>
       {files.length > 0 && <div className="filePanel">
-        <div className="filePanelHeader"><strong>{files.length} arquivo(s) no lote</strong><button type="button" onClick={() => setFiles([])} disabled={locked}>Limpar fila</button></div>
+        <div className="filePanelHeader"><strong>{files.length} arquivo(s) no lote</strong><button type="button" onClick={() => setFiles([])} disabled={uploadLocked}>Limpar fila</button></div>
         <div className="fileList">{files.map((item) => <div className="fileItem" key={item.id}>
           <span className={`fileType ${item.file.type === "application/pdf" ? "pdf" : "image"}`}>{item.file.type === "application/pdf" ? "PDF" : "IMG"}</span>
           <span className="fileName"><strong>{item.file.name}</strong><small>{(item.file.size / 1024 / 1024).toFixed(1)} MB{item.error ? ` · ${item.error}` : ""}</small></span>
           <span className={`status ${item.status}`}>{item.status === "enviando" ? "Enviando…" : item.status === "lendo" ? "Lendo…" : item.status === "concluido" ? "Lido" : item.status === "erro" ? "Falhou" : "Na fila"}</span>
         </div>)}</div>
-        <button type="button" className="primary" onClick={analyze} disabled={locked || !hasQueue}>{processing ? "Processando…" : "Ler arquivos do lote"}<span aria-hidden="true">→</span></button>
+        <button type="button" className="primary" onClick={analyze} disabled={uploadLocked || !hasQueue}>{processing ? "Processando…" : "Ler arquivos do lote"}<span aria-hidden="true">→</span></button>
       </div>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
       {justRead.length > 0 && <section aria-label="Revisão das despesas lidas" className={styles.review}>
-        <h4>{standalone ? "Confira os dados antes de salvar" : "Confira os dados antes de vincular"}</h4>
-        <p className="muted">Revise fornecedor, data, valor e categoria e desmarque as despesas que não devem {standalone ? "ficar disponíveis" : "entrar neste relatório"}.</p>
+        <h4>{historyReview ? `Alocar despesas a “${historyReview.target.name}”` : currentTarget ? "Confira os dados antes de vincular" : "Confira os dados antes de salvar"}</h4>
+        <p className="muted">Revise fornecedor, data, valor, tipo de despesa e descrição. Desmarque as despesas que não devem {currentTarget ? "entrar neste relatório" : "ficar disponíveis"}.</p>
         {justRead.map((row) => {
           const linked = isLinked(row);
-          const unavailable = linked || row.currency !== currency;
+          const unavailable = linked || !usableCurrency(row);
           const amountText = amountDrafts[row.id] ?? formatBrlInput(row.amount);
           return <div key={row.id} className={styles.expense}>
             <div className={styles.expenseHeading}>
-              <label><input type="checkbox" checked={linked || (!unavailable && selectedIds.includes(row.id))} disabled={locked || unavailable} onChange={(event) => {
-                setSelectedIds((current) => event.target.checked ? [...current, row.id] : current.filter((id) => id !== row.id));
-              }} />{linked ? "Já vinculada" : row.currency !== currency ? `Moeda diferente (${row.currency})` : standalone ? "Salvar como avulsa" : "Incluir no relatório"}</label>
+              <label><input type="checkbox" checked={linked || (!unavailable && reviewSelection.includes(row.id))} disabled={locked || unavailable} onChange={(event) => {
+                const checked = event.target.checked;
+                const toggle = (current: string[]) => checked ? [...current, row.id] : current.filter((id) => id !== row.id);
+                if (historyReview) setHistoryReview((current) => current && { ...current, selectedIds: toggle(current.selectedIds) });
+                else setSelectedIds(toggle);
+              }} />{linked ? "Já vinculada" : !usableCurrency(row) ? `Moeda diferente (${row.currency}): só despesas em reais podem ser incluídas` : currentTarget ? "Incluir no relatório" : "Salvar como avulsa"}</label>
               <button type="button" className="fileLink" onClick={() => openReceipt(row)}>{row.sourceFile}</button>
               <span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Leitura alta" : "Revisar leitura"}</span>
             </div>
@@ -637,32 +562,39 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
             {row.notes && <p className="muted">{row.notes}</p>}
           </div>;
         })}
-        <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>{standalone ? "Salvar" : "Enviar"} {selected.length || ""} despesa(s) {standalone ? "como avulsas" : "ao relatório"}</button>
+        {attachError && <p ref={attachErrorRef} className={styles.attachError} role="alert" tabIndex={-1}>{attachError}</p>}
+        {!selected.length && <p className="muted">Selecione pelo menos uma despesa em reais que ainda não esteja vinculada.</p>}
+        <div className="actions">
+          {historyReview && <button type="button" onClick={() => { setHistoryReview(null); setAttachError(""); setShowHistory(true); }} disabled={locked}>Voltar ao histórico</button>}
+          <button type="button" className="primary" onClick={attachReadExpenses} disabled={locked || selected.length === 0}>{attaching ? "Salvando…" : `${currentTarget ? "Adicionar" : "Salvar"} ${selected.length || ""} ${selected.length === 1 ? "despesa" : "despesas"} ${currentTarget ? "ao relatório" : "como avulsas"}`}</button>
+        </div>
       </section>}
 
-      <button type="button" className={styles.historyToggle} aria-expanded={showHistory} disabled={locked} onClick={() => {
+      {!historyReview && <button type="button" className={styles.historyToggle} aria-expanded={showHistory} disabled={locked} onClick={() => {
         if (!showHistory) void loadHistory();
         setShowHistory(!showHistory);
-      }}>{showHistory ? "Fechar" : "Abrir"} histórico e exportação</button>
+      }}>{showHistory ? "Fechar" : "Abrir"} histórico e exportação</button>}
       {showHistory && <div className={styles.history}>
-        <div className={`integrationBanner ${vexpensesContext ? "connected" : ""}`}>
-          <span>{vexpensesContext ? "✓" : "V"}</span>
-          <div><strong>{vexpensesContext ? "VExpenses conectada" : "Lançamento assistido na VExpenses"}</strong><small>{vexpensesLoading ? "Consultando sua conta…" : vexpensesMessage || "Use a leitura em lote para copiar os dados e cadastrar o comprovante na VExpenses."}</small></div>
-          <button onClick={loadVexpensesContext} disabled={vexpensesLoading}>{vexpensesLoading ? "Aguarde…" : vexpensesContext ? "Atualizar" : "Conectar"}</button>
-        </div>
-        <div className="robotConfig" aria-label="Configuração do lançamento assistido">
-          <label htmlFor="robot-report">Relatório VExpenses<input id="robot-report" value={manualReportName} onChange={(event) => setManualReportName(event.target.value)} placeholder="Nome exato do relatório, ex.: Teste" /></label>
-          <label htmlFor="robot-cost-center">Centro de custos<input id="robot-cost-center" value={defaultCostCenter} onChange={(event) => setDefaultCostCenter(event.target.value)} /></label>
-          <label htmlFor="robot-payment">Forma de pagamento<input id="robot-payment" value={defaultPaymentMethod} onChange={(event) => setDefaultPaymentMethod(event.target.value)} /></label>
-        </div>
       <section aria-label="Histórico de comprovantes">
         <div className="resultsHeader"><div><span className="sectionNumber">Histórico</span><h2>Seus comprovantes</h2><p>{historyLoading ? "Carregando…" : expenses.length ? "Edite um campo e clique em salvar." : "As próximas leituras aparecerão aqui."}</p></div>
-          {expenses.length > 0 && <div className="actions"><button onClick={copyTable}>Copiar tabela</button><button onClick={() => copyRobotPackage()}>Copiar pacote VExpenses</button><button onClick={() => downloadReceipts()}>Baixar comprovantes</button><button className="dark" onClick={exportCsv}>Baixar Excel (CSV)</button><button type="button" className="deleteAll" onClick={() => removeHistoryExpenses(expenses, true)} disabled={locked}>{clearingHistory ? "Limpando…" : "Limpar comprovantes"}</button></div>}
+          {expenses.length > 0 && <div className="actions"><button onClick={copyTable}>Copiar tabela</button><button onClick={() => downloadReceipts()}>Baixar comprovantes</button><button className="dark" onClick={exportCsv}>Baixar Excel (CSV)</button><button type="button" className="deleteAll" onClick={() => removeHistoryExpenses(expenses, true)} disabled={locked}>{clearingHistory ? "Limpando…" : "Limpar comprovantes"}</button></div>}
         </div>
         {historyNotice && <p className={styles.notice} role="status">{historyNotice}</p>}
+        {expenses.length > 0 && <div className={styles.allocate}>
+          <label>Relatório de destino<select value={historyTarget?.id ?? ""} onChange={(event) => setTargetId(event.target.value)} disabled={locked || reportTargets.length === 0}>
+            <option value="">Selecione um relatório</option>
+            {reportTargets.map((report) => <option key={report.id} value={report.id}>{report.report_code ? `${report.report_code} · ${report.name}` : report.name}</option>)}
+          </select></label>
+          <button type="button" className="primary" onClick={startHistoryReview} disabled={locked || !historyTarget || !historyChosen.length}>Alocar despesas selecionadas{historyChosen.length > 0 ? ` (${historyChosen.length})` : ""}</button>
+          <p className="muted">{historyLoading ? "Carregando relatórios…" : reportTargetsUnavailable ? "Não foi possível consultar os relatórios. Feche e abra o histórico para tentar novamente." : reportTargets.length ? "Marque uma ou mais despesas livres e escolha o relatório. Você poderá revisar os dados antes de confirmar." : "Você ainda não tem um relatório aberto nesta empresa para receber despesas."}</p>
+        </div>}
         {expenses.length > 0 ? <><div className="tableWrap"><table>
-          <thead><tr><th>Arquivo</th><th>Fornecedor</th><th>Data</th><th>Valor</th><th>Categoria</th><th>Descrição</th><th>Leitura</th><th>Lançamento</th><th>Ações</th></tr></thead>
+          <thead><tr><th scope="col">Selecionar</th><th>Arquivo</th><th>Fornecedor</th><th>Data</th><th>Valor</th><th>Categoria</th><th>Descrição</th><th>Leitura</th><th>Ações</th></tr></thead>
           <tbody>{expenses.map((row) => <tr key={row.id} className={row.confidence === "baixa" ? "needsReview" : ""}>
+            <td><input className={styles.allocateCheck} type="checkbox" aria-label={`Selecionar despesa de ${row.sourceFile}`} checked={historySelection.includes(row.id) && !isLinked(row) && usableCurrency(row)} disabled={locked || isLinked(row) || !usableCurrency(row)} onChange={(event) => {
+              const checked = event.target.checked;
+              setHistorySelection((current) => checked ? [...current, row.id] : current.filter((id) => id !== row.id));
+            }} />{isLinked(row) ? <small>Já vinculada</small> : !usableCurrency(row) ? <small>Moeda diferente</small> : null}</td>
             <td className="source" title={row.sourceFile}><button className="sourceLink" onClick={() => openReceipt(row)}>{row.sourceFile}<span aria-hidden="true">↗</span></button></td>
             <td><input value={row.supplier} onChange={(e) => updateExpense(row.id, "supplier", e.target.value)} /></td>
             <td><input type="date" value={row.date} onChange={(e) => updateExpense(row.id, "date", e.target.value)} /></td>
@@ -670,38 +602,11 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", curre
             <td><select aria-label="Tipo de despesa" value={row.category} onChange={(e) => updateExpense(row.id, "category", e.target.value)}><option value="">Selecione</option>{row.category && !categoryOptions.includes(row.category) && <option disabled>{row.category}</option>}{categoryOptions.map((category) => <option key={category}>{category}</option>)}</select></td>
             <td><input value={row.description} onChange={(e) => updateExpense(row.id, "description", e.target.value)} /></td>
             <td><span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Alta" : row.confidence === "media" ? "Revisar" : "Baixa"}</span></td>
-            <td><button className="sendButton" onClick={() => openSendModal(row)} disabled={locked}>Assistir</button></td>
-            <td><div className="rowActions"><button onClick={() => saveExpense(row)} disabled={locked}>Salvar</button><button className="delete" onClick={() => removeHistoryExpenses([row])} disabled={locked || isProtected(row)} aria-label={`Excluir ${row.sourceFile}`}>×</button></div></td>
+            <td><div className="rowActions"><button onClick={() => saveExpense(row)} disabled={locked}>Salvar</button><button className="delete" onClick={() => removeHistoryExpenses([row])} disabled={locked || isLinked(row)} aria-label={`Excluir ${row.sourceFile}`}>×</button></div></td>
           </tr>)}</tbody>
-          <tfoot><tr><td colSpan={3}>{expenses.length} despesa(s)</td><td>{money(total, "BRL")}</td><td colSpan={5} /></tr></tfoot>
+          <tfoot><tr><td colSpan={4}>{expenses.length} despesa(s)</td><td>{money(total, "BRL")}</td><td colSpan={4} /></tr></tfoot>
         </table></div><p className="hint"><span>!</span> Linhas destacadas merecem conferência. Clique no nome do arquivo para abrir o comprovante original.</p></> : <div className="emptyHistory"><span>⌁</span><h3>Nenhum comprovante salvo</h3><p>Envie o primeiro lote acima para iniciar seu histórico.</p></div>}
       </section></div>}
-      {sendExpense && <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !sendingToVexpenses) setSendExpense(null); }}>
-        <section className="modal assistedModal" role="dialog" aria-modal="true" aria-labelledby="send-title">
-          <button className="modalClose" onClick={() => setSendExpense(null)} disabled={sendingToVexpenses} aria-label="Fechar">×</button>
-          <span className="modalEyebrow">Lançamento assistido</span><h2 id="send-title">Preparar na VExpenses</h2>
-          <p><strong>{sendExpense.sourceFile}</strong><br />{sendExpense.supplier || "Fornecedor não identificado"} · {money(sendExpense.amount, sendExpense.currency)}</p>
-          {vexpensesContext && <>
-            <label htmlFor="vexpenses-report">Relatório</label><select id="vexpenses-report" value={selectedReportId} onChange={(event) => { const nextId = event.target.value; setSelectedReportId(nextId); setManualReportName(vexpensesContext.reports.find((report) => report.id.toString() === nextId)?.description || ""); }}>{vexpensesContext.reports.length ? vexpensesContext.reports.map((report) => <option key={report.id} value={report.id}>{report.description || `Relatório ${report.id}`} · {report.status}</option>) : <option value="">Nenhum relatório aberto</option>}</select>
-            <label htmlFor="vexpenses-type">Categoria na VExpenses</label><select id="vexpenses-type" value={selectedExpenseTypeId} onChange={(event) => setSelectedExpenseTypeId(event.target.value)}>{vexpensesContext.expenseTypes.map((type) => <option key={type.id} value={type.id}>{type.description}</option>)}</select>
-          </>}
-          <label htmlFor="manual-report-name">Nome exato do relatório na VExpenses</label>
-          <input id="manual-report-name" value={manualReportName} onChange={(event) => setManualReportName(event.target.value)} placeholder="Ex.: Teste" />
-          <div className="modalColumns">
-            <label htmlFor="default-cost-center">Centro de custos<input id="default-cost-center" value={defaultCostCenter} onChange={(event) => setDefaultCostCenter(event.target.value)} /></label>
-            <label htmlFor="default-payment-method">Forma de pagamento<input id="default-payment-method" value={defaultPaymentMethod} onChange={(event) => setDefaultPaymentMethod(event.target.value)} /></label>
-          </div>
-          <div className="assistGrid">
-            <button onClick={() => copyExpenseForVexpenses(sendExpense)}>Copiar dados</button>
-            <button onClick={() => openReceipt(sendExpense)}>Abrir comprovante</button>
-            <button onClick={() => copyRobotPackage([sendExpense])}>Copiar pacote robô</button>
-            <button onClick={openVexpenses}>Abrir VExpenses</button>
-          </div>
-          <div className="keySafety"><span>!</span><p>A API da VExpenses não aceita anexar comprovante. Este modo prepara os dados e abre a plataforma para você anexar o arquivo original.</p></div>
-          {assistedError && <p className={styles.notice} role="alert">{assistedError}</p>}
-          <button className="primary modalPrimary" onClick={prepareAssistedLaunch} disabled={sendingToVexpenses}>{sendingToVexpenses ? "Preparando…" : "Copiar dados e abrir VExpenses"}<span>→</span></button>
-        </section>
-      </div>}
       </div>
     </details>
   );

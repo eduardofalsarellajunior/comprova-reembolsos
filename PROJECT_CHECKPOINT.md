@@ -1,5 +1,14 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — adicionar despesas lidas por IA ao relatório
+
+- **2027-01-01 15:54 -03:00, Local/Windows, clone isolado, base `c994228`:** o usuário conseguiu ler os comprovantes, mas a confirmação parecia não agir. Verificados os bloqueios de validação e a perda de avisos na interface; a causa específica dos dados reais não foi confirmada.
+- **Implementado para validar:** avisos junto ao botão e no relatório, revisão de leituras já salvas, aceitação das grafias usuais para reais sem conversão de moeda, preservação dos relatórios se a atualização falhar e confirmação de vínculo idempotente. Arquivos: rota de despesas do relatório, dois componentes de relatórios e estilo da leitura, testes de Chromium/PostgreSQL. Não há nova migration para o vínculo. A migration da correção anterior de limpeza permanece pendente em produção.
+- **Primeira etapa verificada:** build 30/30, 11 testes direcionados e navegador local passaram após ajuste de tipagem do retorno. Nenhum relatório real, deploy ou dado remoto alterado.
+- **2027-01-01 16:00 -03:00 — ampliado pelo usuário:** caixa de seleção no histórico, escolha do próprio relatório aberto da mesma empresa e revisão antes de confirmar lote. Removidos UI, rotas e configuração de exemplo da integração antiga. Registros históricos e Conta Azul preservados. Validação final: 48 testes, lint, build 28/28 e Chromium local passaram. O teste de inclusão precisou aguardar o fim da leitura antes de clicar; a segunda rodada confirmou as inclusões, a tentativa repetida sem duplicidade e a ausência da integração.
+- **Transferência:** o script bloqueia exclusões e alterações no template de ambiente; revisar o diff, usar paths explícitos e seguir as mesmas checagens de branch e SHA para o commit/push manual de continuidade. Sem alterar `main` ou acionar deploy.
+- **Próxima ação exata:** mediante autorização de produção, coordenar a publicação com a migration de limpeza `20270101180305`, validar inclusão direta e em lote com dados próprios de teste e confirmar que a integração removida não tem rotas publicadas; não excluir dados históricos nem alterar o Conta Azul.
+
 ## Checkpoint atual — limpar o histórico da leitura por IA
 
 - **2027-01-01 15:03 -03:00, Local/Windows, clone isolado, base `a4d7bb8`:** GitHub confirmou a mesma ponta em `codex/continuity` e `e6c8b72` em `main`. Um comprovante vinculado impedia a limpeza de todo o lote. A exclusão anterior também confiava no histórico carregado para remover arquivos compartilhados.

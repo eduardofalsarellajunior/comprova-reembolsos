@@ -79,6 +79,8 @@ const geoPoints = new Map([["Origem", [-21.17, -47.8]], ["Parada", [-21.18, -47.
   ["Destino", [-21.19, -47.82]], ["Outra Parada", [-21.2, -47.83]]]);
 const expenseWrites = [];
 const removedReceiptPaths = [];
+const insertedReportLinks = [];
+let rejectReceiptLink = false;
 const selfProfileWrites = [];
 let failExpenseWrite = false;
 let failSelfProfileWrite = false;
@@ -285,6 +287,43 @@ const mock = createServer(async (req, res) => {
       removedReceiptPaths.push(...prefixes);
       res.end(JSON.stringify(prefixes.map((name) => ({ name })))); return;
     }
+    if (pathname.startsWith("/storage/v1/object/") && pathname.includes("/comprova-documents/")) {
+      if (req.method === "POST") { for await (const chunk of req) void chunk; res.end(JSON.stringify({ Key: pathname })); return; }
+      if (req.method === "GET") { res.writeHead(200, { "content-type": "image/png" }).end(testMapTile); return; }
+    }
+    if (pathname === "/rest/v1/receipts" && ["POST", "PATCH"].includes(req.method)) {
+      const body = await readJson(req);
+      if (req.method === "POST") {
+        const receipt = { id: crypto.randomUUID(), ...body };
+        rest.receipts.push(receipt);
+        res.end(JSON.stringify(receipt)); return;
+      }
+      for (const row of filteredRows("receipts", url.searchParams)) Object.assign(row, body);
+      res.writeHead(204).end(); return;
+    }
+    if (pathname === "/rest/v1/expenses" && req.method === "POST") {
+      const records = await readJson(req);
+      const rows = records.map((record) => ({ id: crypto.randomUUID(), entry_source: "ocr", created_at: new Date().toISOString(),
+        ...record, receipts: rest.receipts.find((receipt) => receipt.id === record.receipt_id) }));
+      rest.expenses.push(...rows);
+      res.end(JSON.stringify(rows)); return;
+    }
+    if (pathname === "/rest/v1/report_expenses" && req.method === "POST") {
+      const links = await readJson(req);
+      if (rejectReceiptLink) { res.writeHead(400).end(JSON.stringify({ code: "22023", message: "Regra fictícia." })); return; }
+      for (const link of links) {
+        const report = rest.reports.find((row) => row.id === link.report_id);
+        const expense = rest.expenses.find((row) => row.id === link.expense_id);
+        assert.ok(report?.status === "draft" && expense);
+        assert.equal(expense.currency, "BRL");
+        report.report_expenses.push(link);
+        report.total_amount += expense.amount;
+        rest.report_expenses.push(link);
+        insertedReportLinks.push(link);
+      }
+      res.end(JSON.stringify(links)); return;
+    }
+    if (pathname === "/rest/v1/audit_events" && req.method === "POST") { await readJson(req); res.writeHead(204).end(); return; }
     if (pathname === "/rest/v1/expenses" && req.method === "PATCH") {
       const body = await readJson(req);
       expenseWrites.push({ body, failed: failExpenseWrite });
@@ -312,6 +351,15 @@ const installProviderMock = (port) => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (input, options) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.origin === "https://api.openai.com") {
+      if (url.pathname !== "/v1/responses" || options?.headers?.Authorization !== "Bearer offline-receipt-fixture") {
+        return Promise.resolve(new Response(null, { status: 403 }));
+      }
+      return Promise.resolve(Response.json({ output_text: JSON.stringify({ expenses: [{
+        supplier: "Fornecedor OCR QA", date: "2026-11-17", amount: 1234.5, currency: "R$", category: "Transporte",
+        description: "Comprovante OCR fictício", confidence: "alta", notes: "",
+      }] }) }));
+    }
     if (["api.geoapify.com", "maps.geoapify.com"].includes(url.hostname)) {
       if (url.searchParams.get("apiKey") !== "offline-geoapify-fixture") return Promise.resolve(new Response(null, { status: 403 }));
       url.searchParams.delete("apiKey");
@@ -322,7 +370,7 @@ const installProviderMock = (port) => {
 };
 const preload = Buffer.from(`(${installProviderMock.toString()})(${mockPort});`).toString("base64");
 const next = spawn(process.execPath, ["--import", `data:text/javascript;base64,${preload}`, join(qaRoot, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(appPort)], {
-  cwd: qaRoot, env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${mockPort}`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "offline-test-publishable", GEOAPIFY_API_KEY: "offline-geoapify-fixture", GOOGLE_MAPS_ROUTES_API_KEY: "", OPENAI_API_KEY: "", VEXPENSES_API_TOKEN: "", CONTA_AZUL_CLIENT_ID: "", SUPABASE_SERVICE_ROLE_KEY: "", INTEGRATION_ENCRYPTION_KEY: "" },
+  cwd: qaRoot, env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${mockPort}`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "offline-test-publishable", GEOAPIFY_API_KEY: "offline-geoapify-fixture", GOOGLE_MAPS_ROUTES_API_KEY: "", OPENAI_API_KEY: "offline-receipt-fixture", VEXPENSES_API_TOKEN: "", CONTA_AZUL_CLIENT_ID: "", SUPABASE_SERVICE_ROLE_KEY: "", INTEGRATION_ENCRYPTION_KEY: "" },
   stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
 });
 let appLog = "";
@@ -841,7 +889,7 @@ try {
   const historyAmount = `${history} .moneyInput input`;
   await waitFor(() => present(historyAmount), "valor do histórico fictício");
   assert.equal(await evaluate(`document.querySelector(${JSON.stringify(historyAmount)}).value`), "13,00", "Valores existentes devem ser exibidos com vírgula decimal.");
-  await evaluate("window.__qaClipboard = []; window.__qaOpened = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.__qaClipboard.push(text); } } }); window.open = (...args) => { window.__qaOpened.push(args); return null; }");
+  await evaluate("window.__qaClipboard = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.__qaClipboard.push(text); } } });");
   await fill(historyAmount, "");
   await evaluate(`document.querySelector(${JSON.stringify(historyAmount)}).focus()`);
   let typedAmount = "";
@@ -865,21 +913,15 @@ try {
   assert.equal(expenseWrites.length, writesBeforeInvalid, "Um valor inválido não pode gerar PATCH.");
   assert.equal(rest.expenses[0].amount, 51.8);
   await fill(historyAmount, "52,30");
-  await clickText(`${history} button`, "Assistir");
-  await waitFor(() => present(".assistedModal"), "lançamento assistido fictício");
-  await evaluate("window.__qaClipboard = []; window.__qaOpened = []");
   failExpenseWrite = true;
-  await click(".assistedModal .modalPrimary");
-  await waitFor(() => bodyIncludes("Esta despesa está bloqueada"), "erro de persistência do lançamento assistido");
-  assert.ok(await evaluate("document.querySelector('.assistedModal [role=alert]')?.textContent.includes('Esta despesa está bloqueada')"), "O erro deve ficar visível dentro do modal aberto.");
-  assert.deepEqual(await evaluate("({ copied: window.__qaClipboard.length, opened: window.__qaOpened.length })"), { copied: 0, opened: 0 }, "Falha ao salvar deve impedir cópia e abertura da VExpenses.");
+  await clickText(`${history} button`, "Salvar");
+  await waitFor(() => bodyIncludes("Esta despesa está bloqueada"), "erro de persistência da revisão");
   assert.equal(rest.expenses[0].amount, 51.8, "O mock deve preservar o valor salvo antes da falha.");
   failExpenseWrite = false;
-  await click(".assistedModal .modalPrimary");
-  await waitFor(() => bodyIncludes("Dados copiados e VExpenses aberta."), "retomada assistida após gravação confirmada");
+  await clickText(`${history} button`, "Salvar");
+  await waitFor(() => bodyIncludes("Alteração salva no histórico."), "retomada da revisão após gravação confirmada");
   assert.equal(expenseWrites.at(-1).body.amount, 52.3);
-  assert.ok((await evaluate("window.__qaClipboard.at(-1)")).includes("Valor: 52,30"));
-  assert.equal((await evaluate("window.__qaOpened"))[0][0], "https://app.vexpenses.com/");
+  assert.equal(await bodyIncludes("VExpenses"), false, "O histórico não oferece a integração removida.");
   assert.equal(rest.reports[0].status, "draft");
   assert.equal(rpcCalls.some((call) => call.name === "submit_report"), false);
   await screenshot("historico-valor-revisado.png");
@@ -904,6 +946,80 @@ try {
   assert.equal(await present(`${history} td[title="${receipt.file_name}"]`), false, "A leitura livre sai do histórico.");
   assert.deepEqual(removedReceiptPaths, [receipt.storage_path]);
   assert.ok(rest.reports[0].report_expenses.some(({ expense_id }) => expense_id === linkedExpense.id));
+
+  const aiModal = 'section[aria-labelledby="ai-expense-title"]';
+  const review = 'section[aria-label="Revisão das despesas lidas"]';
+  const addReadExpense = async () => {
+    await waitFor(() => present(`${review} button.primary:not(:disabled)`), "botão de inclusão após finalizar a leitura");
+    await clickText(`${review} button`, "Adicionar 1 despesa ao relatório");
+  };
+  await evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(`${aiModal} input[type="file"]`)});
+    const data = new DataTransfer();
+    data.items.add(new File(["offline"], "leitura-teste.png", { type: "image/png" }));
+    input.files = data.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(`${aiModal} button`)})).find((b) => b.textContent.includes("Ler arquivos do lote")).click()`);
+  await waitFor(() => present(`${review} select`), "leitura fictícia via rota real");
+  assert.ok(await evaluate(`document.querySelector(${JSON.stringify(`${review} input[type="checkbox"]`)}).checked`), "R$ deve ser aceito como BRL.");
+  await addReadExpense();
+  await waitFor(() => bodyIncludes("Revise tipo de despesa cadastrado"), "aviso visível junto ao botão");
+  assert.equal(insertedReportLinks.length, 0);
+  await fill(`${review} select`, "Categoria fictícia");
+  await addReadExpense();
+  await waitFor(() => bodyIncludes("1 despesa adicionada ao relatório. O relatório continua aberto."), "confirmação persistente no relatório");
+  assert.equal(await present(aiModal), false);
+  assert.equal(insertedReportLinks.length, 1);
+  assert.equal(rest.expenses.find(({ id }) => id === insertedReportLinks[0].expense_id).amount, 1234.5);
+
+  const destination = { ...rest.reports[0], id: crypto.randomUUID(), name: "Outro relatório QA", report_code: "QA-DESTINO", report_expenses: [], total_amount: 0 };
+  rest.reports.push(destination,
+    { ...destination, id: crypto.randomUUID(), name: "Relatório aprovado QA", status: "approved" },
+    { ...destination, id: crypto.randomUUID(), name: "Relatório de outro usuário QA", owner_id: crypto.randomUUID() },
+    { ...destination, id: crypto.randomUUID(), name: "Relatório de outra empresa QA", company_id: crypto.randomUUID() });
+  const qaReceipts = ["livre-1.png", "livre-2.png"].map((file_name) => ({ id: crypto.randomUUID(), user_id: userId, file_name, storage_path: `${userId}/${file_name}` }));
+  for (const availableReceipt of qaReceipts) {
+    rest.receipts.push(availableReceipt);
+    rest.expenses.push({ ...rest.expenses.find(({ id }) => id === insertedReportLinks[0].expense_id),
+      id: crypto.randomUUID(), receipt_id: availableReceipt.id, receipts: availableReceipt, amount: 25.5 });
+  }
+  await clickText("button", "Adicionar Despesa");
+  await evaluate("Array.from(document.querySelectorAll('.addExpenseOptions button')).find((button) => button.querySelector('strong')?.textContent.trim() === 'Por IA').click()");
+  await clickText("button", "Abrir histórico e exportação");
+  const targetSelect = `${history} select:has(option[value="${destination.id}"])`;
+  await waitFor(() => present(targetSelect), "relatórios de destino da mesma empresa");
+  const targetOptions = await evaluate(`document.querySelector(${JSON.stringify(targetSelect)}).textContent`);
+  assert.ok(!/Relatório aprovado QA|Relatório de outro usuário QA|Relatório de outra empresa QA/.test(targetOptions));
+  assert.ok(await present(`${history} tr:has(td[title="leitura-teste.png"]) input[type=checkbox]:disabled`));
+  for (const receipt of qaReceipts) await click(`${history} tr:has(td[title="${receipt.file_name}"]) input[type=checkbox]`);
+  await fill(targetSelect, destination.id);
+  await clickText(`${history} button`, "Alocar despesas selecionadas (2)");
+  await waitFor(() => bodyIncludes("Alocar despesas a “Outro relatório QA”"), "revisão das leituras sem novo upload");
+  rejectReceiptLink = true;
+  await clickText(`${review} button`, "Adicionar 2 despesas ao relatório");
+  await waitFor(() => bodyIncludes("Confira projeto autorizado"), "erro real da rota exibido junto ao botão");
+  assert.equal(insertedReportLinks.length, 1);
+  rejectReceiptLink = false;
+  await waitFor(() => present(`${review} button.primary:not(:disabled)`), "retentativa após erro de vínculo");
+  await clickText(`${review} button`, "Adicionar 2 despesas ao relatório");
+  await waitFor(() => bodyIncludes("2 despesas alocadas a “Outro relatório QA”."), "confirmação do lote no histórico");
+  assert.equal(insertedReportLinks.length, 3);
+  assert.equal(destination.total_amount, 51);
+  assert.ok(destination.report_expenses.every((link) => link.report_id === destination.id));
+  assert.equal(destination.status, "draft");
+  assert.equal(rest.reports[0].status, "draft");
+  const retry = await fetch(`${origin}/api/reports/${reportId}/expenses`, { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ expenseIds: [insertedReportLinks[0].expense_id] }) });
+  assert.deepEqual(await retry.json(), { ok: true, count: 1 });
+  assert.equal(insertedReportLinks.length, 3, "Repetir a confirmação não cria outro vínculo.");
+  const retired = await fetch(`${origin}/api/vexpenses/context`);
+  assert.equal(retired.status, 404, "A rota da integração removida não pode ser usada.");
+  await navigate("integracoes");
+  await waitFor(() => bodyIncludes("Serviços conectados"), "Configurações de integrações sem o serviço antigo");
+  assert.equal(await bodyIncludes("VExpenses"), false, "Configurações não lista a integração removida.");
+  assert.ok(await bodyIncludes("Conta Azul"), "A Conta Azul continua visível.");
 
   rest.company_members[0].role = "employee";
   await cmd("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });

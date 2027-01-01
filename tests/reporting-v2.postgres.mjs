@@ -175,7 +175,7 @@ test("reporting V2 validates direct writes/manual/OCR, preserves history, and qu
     // The failed link did not lose the original receipt or extraction.
     assert.equal(await val("select count(*)::int from comprova.receipts where id=$1",receipt),1);
     await q("update comprova.expenses set amount=10,description='Revisado',currency='BRL',category='Alimentação',expense_date=current_date where id=$1",ocr);
-    await q("insert into comprova.report_expenses(report_id,expense_id) values($1,$2)",report,ocr);
+    assert.equal(await val("insert into comprova.report_expenses(report_id,expense_id) values($1,$2) returning expense_id",report,ocr),ocr);
     const makeReceipt = (owner, filename) => val(
       "insert into comprova.receipts(user_id,file_name,storage_path,mime_type,size_bytes,status) values($1,$2,$3,'image/jpeg',10,'completed') returning id",
       owner, filename, `${owner}/${filename}`,
