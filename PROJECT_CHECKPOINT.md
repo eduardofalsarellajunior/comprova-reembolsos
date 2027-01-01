@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — publicar melhorias nas despesas avulsas
+
+- **2027-01-01 20:56 -03:00, Local/Windows, base `30153c8`:** autorização de produção somente para a interface das despesas avulsas e a migration correspondente. Não alterar Conta Azul nem o relatório citado. `main=e6c8b72`, domínio oficial ainda no deployment `dpl_EqMyK27PRAa3FiK9uYFoD2QGAG6A`, que fica disponível para eventual reversão.
+- **Inventário em leitura:** migration de limpeza anterior presente; rotinas novas ainda ausentes; dependências, cinco tabelas com RLS, bucket privado e proteção de anexos conferidos. Relatório citado aberto, sem vínculos; registrado estado anterior nesta execução, sem persistir identificador nem dados pessoais no Git.
+- **Banco atualizado:** fonte `20270101192202` aplicada como `20270101235732`, somente em `comprova`. Três rotinas com configuração e permissões conferidas; nenhuma execução sobre despesas reais. O wrapper anterior de limpeza permanece compatível.
+- **Vercel:** quatro fontes alteradas, Conta Azul idêntico. Deployment `dpl_Dv2M6k5axqe76do64QDXUmvHixkK` `READY` e ativo no domínio oficial; conferidos os 102 hashes. Relatórios e Despesas Avulsas HTTP 200, sem erro nas rotas no recorte pós-publicação. Comparação somente leitura confirma que status, total, vínculos e data de alteração do relatório citado continuam iguais.
+- **Próxima ação exata:** titular abre [Despesas Avulsas](https://comprova-reembolsos.vercel.app/despesas-avulsas), usa despesas fictícias e um relatório de teste separado para edição, exclusão e atribuição. Não enviar o relatório de teste para aprovação. O fluxo autenticado foi testado localmente, não com dados reais em produção.
+
 ## Checkpoint atual — confirmação da alocação e gestão de despesas avulsas
 
 - **2027-01-01 16:25 -03:00, Local/Windows, base `88617de`:** em produção, relatório citado pelo usuário ainda está aberto com zero vínculos e zero confirmações registradas. Leituras recentes persistem; algumas não correspondem a um tipo ativo. Consulta somente leitura; não confirmado em qual etapa o titular parou.

@@ -2,7 +2,7 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
-**Despesas Avulsas — melhoria preparada (01/01/2027):** seleção múltipla, edição individual, exclusão com confirmação e atribuição a relatório próprio/editável da mesma empresa. O Histórico distingue revisão de confirmação e oferece link para abrir o destino. Testado em isolamento; aguarda publicação e aplicação da migration de gestão de avulsas.
+**Em produção — Despesas Avulsas (01/01/2027):** seleção múltipla, edição individual, exclusão com confirmação e atribuição a relatório próprio/editável da mesma empresa. O Histórico distingue revisão de confirmação e oferece link para abrir o destino. Migration e deployment verificados; teste autenticado com dados fictícios realizado em isolamento. Nenhuma alteração no relatório existente ou no Conta Azul nesta publicação.
 
 **Em produção — comprovantes por IA (01/01/2027):** inclusão direta com confirmação/avisos e alocação em lote pelo Histórico, sem enviar relatório para aprovação. A limpeza preserva comprovantes vinculados e arquivos ainda referenciados. A integração antiga foi retirada da interface e das rotas, registrando e preservando os dados históricos. Deployment e migration confirmados; o teste autenticado em produção ainda cabe ao titular. Conta Azul não foi alterado nesta publicação.
 
