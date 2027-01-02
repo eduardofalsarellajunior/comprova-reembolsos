@@ -1,5 +1,17 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — Tela Inicial, link pessoal e reprocessamento solicitado
+
+- **2027-01-02 15:16 -03:00, Local/Windows, clone isolado, base `8caa113` confirmada no GitHub:** usuário solicitou corrigir o destino de Meus dados, criar uma Tela Inicial para todos os perfis e reprocessar exclusivamente Amenco.
+- **Interface local validada:** destino explícito da seção pessoal; painel após login com aprovações da etapa atual e quatro status dos relatórios do titular. Implementação em `app/inicio`, navegação, entrada e aprovações. Passaram build 30/30, lint, teste HTTP e navegador com dados fictícios (perfis, escopo pessoal, acesso à aprovação, recarga). Ainda não publicado em produção; nenhuma alteração financeira pelo painel.
+- **Amenco:** consulta somente leitura confirmou relatório aprovado e enfileirado, um centro de custo preenchido e nenhuma tentativa financeira registrada no INEPAD. A verificação anterior de fornecedor foi adiada. Isso não comprova ausência de título criado por outra via no ERP. Nenhum reprocessamento, lançamento ou baixa executado.
+- **Próxima ação exata:** consultar o título por número do relatório no ERP, com acesso autenticado e sem criar/baixar título; a sessão do navegador não abriu. Depois executar somente o item aprovado por via autenticada com alvo explícito e trava de envio, reconciliando em vez de reenviar se houver título ou resposta incerta. Não acionar o processador genérico da fila. Publicar Tela Inicial e link apenas com autorização específica; não incluídos na versão abaixo. O snapshot inclui o código, não dados financeiros, credenciais ou catálogos.
+
+## Checkpoint atual — nome exato do fornecedor e avisos
+
+- **2027-01-02 15:07 -03:00, Local/Windows, clone isolado, base remota `8caa113`:** usuário autorizou alinhar os 19 nomes confirmados, exigir nome exato na pesquisa de fornecedores e avisar o solicitante e a Controller; publicação em produção autorizada. Sem reprocessamento da Amenco nesta entrega. Dois cadastros foram explicitamente excluídos da matriz.
+- **Publicado e verificado às 15:25 -03:00:** 19 nomes e identificadores conferidos; 13 grafias corrigidas, seis já eram iguais. Fonte `20270102180550`, migration instalada `20270102182240` somente em `comprova`. A regra exige nome idêntico, ativo e confirmação de identidade. Deployment `dpl_4A25AEJMyFgJ4cyaBaDgVjQZ1Ujn` READY no domínio oficial, 112 fontes verificadas. Rota de avisos sem sessão retornou 401 e a leitura com papel de serviço confirmou o aviso para o titular. O aviso aparece em Relatórios; a Controller designada ainda precisa vincular seu login. Provedor de e-mail indisponível em produção. Nenhum lançamento, baixa ou reprocessamento.
+
 ## Checkpoint atual — unificar cinco membros e publicar a interface
 
 - **2027-01-02, Local/Windows, clone isolado, revisão remota `75cb772`:** usuário confirmou cinco pares como a mesma pessoa, autorizou consolidar cadastros e publicar os ajustes e confirmou o domínio `@inepad.com.br` no caso de grafia incorreta.

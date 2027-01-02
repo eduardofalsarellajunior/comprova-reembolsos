@@ -5,8 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { settingsHref } from "./configuracoes/sections";
 
 const mainMenu = [
+  { href: "/inicio", title: "Tela Inicial", icon: "home" },
   { href: "/relatorios", title: "Relatórios", icon: "reports" },
   { href: "/despesas-avulsas", title: "Despesas Avulsas", icon: "looseExpenses" },
   { href: "/aprovacoes", title: "Aprovações", icon: "approvals" },
@@ -54,6 +56,7 @@ function subscribeCompactMenu(callback: () => void) {
 
 function MenuIcon({ name }: { name: Icon }) {
   const paths = {
+    home: <><path d="m3 10 9-7 9 7M5 9v12h14V9" /><path d="M10 21v-7h4v7" /></>,
     reports: <><path d="M6 3h8l4 4v14H6zM14 3v5h4" /><path d="M9 12h6m-6 4h6" /></>,
     looseExpenses: <><path d="M5 4h14v16H5z" /><path d="M8 8h8M8 12h8M8 16h5" /><path d="M16 15v4m-2-2h4" /></>,
     approvals: <><path d="m3 6 1.5 1.5L7 5m-4 7 1.5 1.5L7 11m-4 7 1.5 1.5L7 17M11 6h10m-10 6h10m-10 6h10" /></>,
@@ -118,7 +121,7 @@ function WorkspaceShell({ active, children }: { active: MenuItem; children: Reac
           {compactMenu && expanded && <button className="inepadMenuBackdrop" tabIndex={-1} aria-label="Fechar menu principal" onClick={() => { setMobileExpanded(false); toggleRef.current?.focus(); }} />}
           <aside className="inepadRail" aria-label="Navegação do sistema">
             <div className="inepadRailBrand">
-              <Link href="/relatorios" aria-label="INEPAD Reembolso — Relatórios" className="inepadRailHome">
+              <Link href="/inicio" aria-label="INEPAD Reembolso — Tela Inicial" className="inepadRailHome">
                 <Image className="inepadLogoSymbol" src="/inepad-reembolso/simbolo.svg" width={38} height={38} alt="" unoptimized />
                 <Image className="inepadLogoFull" src="/inepad-reembolso/logo.svg" width={128} height={55} alt="" unoptimized />
               </Link>
@@ -145,7 +148,7 @@ function WorkspaceShell({ active, children }: { active: MenuItem; children: Reac
             <span>Área de trabalho</span><span aria-hidden="true">/</span><strong>{active.title}</strong>
           </div>
           <div className="inepadAccount">
-            <Link href="/configuracoes?secao=meus-dados" className="inepadAccountLink" aria-label="Meus dados" title={account.email}>
+            <Link href={settingsHref("meus-dados")} className="inepadAccountLink" aria-label="Meus dados" title={account.email}>
               <span className="inepadAccountAvatar" aria-hidden="true">{account.email.slice(0, 1).toUpperCase()}</span>
               <span className="inepadAccountEmail">{account.email}</span>
             </Link>

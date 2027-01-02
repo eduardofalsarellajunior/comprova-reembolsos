@@ -10,5 +10,5 @@ export default async function HomePage({ searchParams }: {
   for (const key of authCallbackParams) {
     if (typeof params[key] === "string") callback.set(key, params[key]);
   }
-  redirect(callback.size ? `/relatorios?${callback}` : "/relatorios");
+  redirect(callback.size ? `/inicio?${callback}` : "/inicio");
 }

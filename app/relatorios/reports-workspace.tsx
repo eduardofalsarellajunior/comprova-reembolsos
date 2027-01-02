@@ -37,6 +37,14 @@ type ProjectAllocationForm = { projectId: string; percentage: string; costCenter
 type Form = { name: string; description: string; notes: string; projectAllocations: ProjectAllocationForm[]; paymentMethodId: string };
 type MileagePolicy = { id: string; is_default: boolean; rate_per_km: number | string | null; max_km: number | string | null; requires_manual_receipt: boolean | null; active: boolean };
 type MileageLink = { member_id: string; policy_id: string };
+type SupplierAlert = { report_id: string; report_code: string | null; issue: string; searched_name: string | null };
+const supplierAlertReasons: Record<string, string> = {
+  missing: "Não encontramos um fornecedor ativo com o nome exato.",
+  ambiguous: "Há mais de um fornecedor ativo com esse nome. A Controladoria precisa conferir o cadastro.",
+  identity_mismatch: "O nome foi encontrado, mas não foi possível confirmar que o fornecedor pertence ao solicitante.",
+  name_missing: "O cadastro do solicitante está sem nome completo.",
+  previous_check: "A verificação anterior não confirmou o fornecedor.",
+};
 const emptyForm: Form = { name: "", description: "", notes: "", projectAllocations: [], paymentMethodId: "" };
 const emptyManual = { supplier: "", date: "", amount: "", category: "", description: "" };
 const emptyMileage = {
@@ -69,6 +77,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const [members, setMembers] = useState<Member[]>([]);
   const [projects, setProjects] = useState<CatalogItem[]>([]);
   const [costCatalog, setCostCatalog] = useState<{ companyId: string; data?: ReportCostCenterCatalog; error?: boolean }>();
+  const [supplierAlerts, setSupplierAlerts] = useState<{ key: string; alerts: SupplierAlert[] }>();
   const [methods, setMethods] = useState<CatalogItem[]>([]);
   const [expenseCategories, setExpenseCategories] = useState<CatalogItem[]>([]);
   const [mileagePolicies, setMileagePolicies] = useState<MileagePolicy[]>([]);
@@ -94,6 +103,8 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const [busy, setBusy] = useState(false);
 
   const company = companies.find((entry) => entry.company.id === companyId)?.company;
+  const supplierAlertsKey = companyId + ":" + reportId;
+  const visibleSupplierAlerts = supplierAlerts?.key === supplierAlertsKey ? supplierAlerts.alerts : [];
   const currentCostCatalog = costCatalog?.companyId === companyId ? costCatalog : undefined;
   const costCenters = currentCostCatalog?.data?.centers ?? [];
   const centerDefaults = currentCostCatalog?.data?.defaults ?? [];
@@ -138,6 +149,26 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       .catch(() => { if (!controller.signal.aborted) setCostCatalog({ companyId, error: true }); });
     return () => controller.abort();
   }, [companyId]);
+
+  useEffect(() => {
+    if (!companyId) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ companyId, ...(reportId ? { reportId } : {}) });
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void api<{ alerts: SupplierAlert[] }>(`/api/reports/conta-azul-supplier-alerts?${query}`, { signal: controller.signal })
+        .then(({ alerts }) => { if (!controller.signal.aborted) setSupplierAlerts({ key: supplierAlertsKey, alerts }); })
+        .catch(() => { /* Supplier alerts must not block opening or editing a report. */ });
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [companyId, reportId, supplierAlertsKey]);
 
   const refreshData = useCallback(async (id: string) => {
     const [reportResult, expenseResult, memberResult, projectResult, methodResult, categoryResult, mileageResult, mileageLinkResult] = await Promise.all([
@@ -472,6 +503,15 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
     <section className="results reportWorkspace">
       <div className="resultsHeader"><div><span className="sectionNumber">Prestação de contas</span><h1>{reportId ? "Relatório de reembolso" : "Relatórios de reembolso"}</h1><p>{reportId ? "Confira as despesas e acompanhe a aprovação e o pagamento." : "Organize despesas, personalize o relatório e acompanhe cada etapa."}</p></div>{reportId ? <Link className="settingsButton" href="/relatorios">← Voltar para relatórios</Link> : <Link className="settingsButton" href="/configuracoes?secao=dados-empresa">Configurar empresa →</Link>}</div>
       {notice && !mileageModalOpen && !manualModalOpen && !assignModalOpen && <p className="notice reportNotice" role="status">{notice}</p>}
+      {visibleSupplierAlerts.length > 0 && <section className="reportCard" aria-label="Pendências de fornecedor no Conta Azul">
+        <h2>Fornecedor pendente no Conta Azul</h2>
+        <p>O lançamento está pendente. A busca usa o <strong>nome completo exato</strong>. Cadastre em Meus dados o nome como aparece no Conta Azul, com a mesma grafia, acentos e abreviações. Se o fornecedor ainda não existir, peça à Controladoria que o cadastre.</p>
+        <ul>{visibleSupplierAlerts.map((alert) => <li key={alert.report_id}>
+          {reportId ? <strong>{alert.report_code || "Este relatório"}</strong> : <Link href={`/relatorios/${encodeURIComponent(alert.report_id)}`}>{alert.report_code || "Abrir relatório"}</Link>}
+          {" — "}{supplierAlertReasons[alert.issue] ?? "Fornecedor ainda não confirmado."}
+          {alert.searched_name && <> Nome buscado: <strong>{alert.searched_name}</strong>.</>}
+        </li>)}</ul>
+      </section>}
       {!companies.length ? <section className="reportCard"><h2>Seu acesso ainda não está vinculado a uma empresa</h2><p className="muted">Seu login está pronto. Informe à equipe INEPAD o mesmo e-mail que você usou para entrar. Um administrador libera seu vínculo e define seus projetos e aprovadores.</p><p className="muted">Depois da liberação, atualize esta página.</p><Link href="/configuracoes?secao=dados-empresa" className="settingsButton">Configurar uma nova empresa</Link></section> : reportId ? <>
         {!activeReport ? <section className="reportCard"><h2>Relatório não encontrado</h2><p className="muted">O relatório não existe ou você não possui acesso a ele.</p><Link className="primary" href="/relatorios">Voltar para relatórios</Link></section> : <>
           <section className="reportCard reportDetail">

@@ -63,7 +63,8 @@ const rest = {
   expense_policy_members: [],
   policy_rules: [],
   mileage_policies: [{ id: mileagePolicyId, company_id: companyId, name: "Política Padrão da Empresa", is_default: true, rate_per_km: 1.5, active: true, allow_manual_rate: true, requires_manual_receipt: false, vehicle_rates: { car: 1.7 } }],
-  mileage_policy_members: [], mileage_routes: [], reports: [], receipts: [], expenses: [], report_expenses: [], approval_flows: [],
+  mileage_policy_members: [], mileage_routes: [], reports: [], receipts: [], expenses: [], report_expenses: [],
+  approval_flows: [], approval_instances: [], approval_steps: [], approval_decisions: [],
 };
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -631,6 +632,31 @@ try {
   await fill('input[type="email"]', user.email); await fill('input[type="password"]', "offline-fixture-only");
   await click("form.authCard button.primary");
   await waitFor(() => present('nav[aria-label="Menu principal"]'), "sessão local simulada");
+  await waitFor(() => evaluate("location.pathname === '/inicio' && document.querySelector('h1')?.textContent === 'Tela Inicial'"), "entrada na Tela Inicial");
+  const pendingReport = (name, owner, reportStatus = "submitted", tenant = companyId) => ({
+    id: crypto.randomUUID(), name, status: reportStatus, company_id: tenant, owner_id: owner,
+    total_amount: 7.50, currency: "BRL", report_expenses: [], updated_at: "2026-11-17T12:00:00Z",
+  });
+  const assigned = pendingReport("Relatório aguardando esta pessoa", employeeId);
+  const later = pendingReport("Relatório aguardando outra etapa", employeeId);
+  const otherCompany = pendingReport("Relatório de outra empresa", employeeId, "submitted", crypto.randomUUID());
+  const notPending = pendingReport("Relatório com etapa já decidida", employeeId);
+  const ownReports = ["draft", "submitted", "approved", "paid"].map((status) => pendingReport(`Meu relatório ${status}`, userId, status));
+  const flow = crypto.randomUUID();
+  rest.reports.push(assigned, later, otherCompany, notPending, ...ownReports, pendingReport("Aprovado de outra pessoa", employeeId, "approved"));
+  rest.approval_steps.push({ id: crypto.randomUUID(), flow_id: flow, step_order: 1, approver_user_id: userId });
+  rest.approval_instances.push(...[assigned, later, otherCompany, notPending].map(({ id }, index) => ({
+    id: crypto.randomUUID(), report_id: id, flow_id: flow, current_step: index === 1 ? 2 : 1, status: index === 3 ? "approved" : "pending",
+  })));
+  await cmd("Page.reload", {});
+  await waitFor(() => bodyIncludes(assigned.name), "aprovação na etapa atual aparece na Tela Inicial");
+  assert.equal(await evaluate("document.querySelector('#dashboard-approvals span').textContent"), "1");
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dl dd')).map(n => n.textContent)"), ["1", "1", "1", "1"]);
+  for (const name of [later.name, otherCompany.name, notPending.name, "Aprovado de outra pessoa"]) assert.equal(await bodyIncludes(name), false, name);
+  for (const row of ownReports) assert.ok(await present(`a[href="/relatorios/${row.id}"]`), row.name);
+  await click(`a[href*="relatorio=${assigned.id}"]`);
+  await waitFor(() => evaluate(`location.pathname === '/aprovacoes' && document.querySelector('.reportGrid section:nth-child(2) h3')?.textContent === ${JSON.stringify(assigned.name)}`), "aviso abre o relatório na conferência");
+  rest.reports = []; rest.approval_steps = []; rest.approval_instances = [];
 
   await navigate("");
   await waitSelfProfile(rest.company_member_profiles[0], "perfil pessoal próprio editável");
@@ -662,6 +688,12 @@ try {
 
   await navigate("membros-equipe");
   await waitFor(() => bodyIncludes("Pessoa fictícia Normal"), "equipe administrativa");
+  await click(`${menuSelector} a[href="/configuracoes?secao=meus-dados"]`);
+  await waitFor(() => evaluate("location.search === '?secao=meus-dados' && document.querySelector('#settings-title')?.textContent === 'Meus dados'"), "Meus dados abre da aba Membros de equipe");
+  await cmd("Page.reload", {});
+  await waitSelfProfile(adminSelfProfile, "Meus dados permanece selecionado ao recarregar");
+  await navigate("membros-equipe");
+  await waitFor(() => bodyIncludes("Pessoa fictícia Normal"), "retorno à equipe administrativa");
   await clickText("main button", "+ Novo membro");
   await fillLabel("E-mail de acesso", "novo@example.test", "document.querySelector('main form')");
   await fillLabel("Tipo de usuário", "employee", "document.querySelector('main form')");
@@ -1180,6 +1212,10 @@ try {
   await navigate("membros-equipe");
   await waitFor(() => bodyIncludes("Disponível apenas a administradores."), "bloqueio da rota administrativa para usuário comum");
   assert.equal(await present('button[aria-label="Fechar cadastro"]'), false);
+  await clickText(".settingsContent a", "Voltar a Meus dados");
+  await waitSelfProfile(normalSelfProfile, "retorno do acesso restrito abre o próprio perfil");
+  await click('a[aria-label="Tela Inicial"]');
+  await waitFor(() => bodyIncludes("Você não tem aprovações pendentes nesta empresa."), "Tela Inicial disponível para usuário comum");
 
   rest.company_members[0].role = "approver";
   await navigate("");

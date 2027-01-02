@@ -1,5 +1,9 @@
 # INEPAD Reembolso — estado do projeto
 
+**Disponível em produção (02/01/2027):** 19 nomes revisados correspondem ao cadastro do Conta Azul. Novas tentativas exigem um único fornecedor ativo com nome exato e identidade confirmada. Se faltar correspondência, o lançamento fica pendente e o aviso aparece em Relatórios para o solicitante e a Controller designada; a Controller ainda precisa vincular seu login. Não há envio de e-mail configurado para esse aviso.
+
+**Preparado, ainda não publicado:** Tela Inicial após o login, com aprovações que dependem do usuário, atalhos de conferência e resumo dos quatro status dos próprios relatórios. “Meus dados” tem destino explícito, inclusive partindo de Membros de equipe. Validados com dados fictícios.
+
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
 **Em produção — ajustes de interface (02/01/2027):** botões de ação têm caixa e contraste em repouso; “Salvar meus dados” distingue o estado disponível do desabilitado. As tabelas largas têm controle horizontal no topo e coluna de identificação fixa. Testado com dados fictícios em desktop e celular; publicação confirmada no domínio oficial.

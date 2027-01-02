@@ -154,7 +154,7 @@ export default function SettingsWorkspace() {
     <section className="settingsContent" aria-labelledby="settings-title">
       {!showsDirectory && <div className="settingsHeading"><h1 id="settings-title">{allowed ? item.title : "Acesso restrito"}</h1>{companyPicker}</div>}
       {notice && <p className="notice reportNotice" role="status">{notice}</p>}
-      {!allowed ? <section className="reportCard"><p>Disponível apenas a administradores.</p><Link href="/configuracoes">Voltar a Meus dados</Link></section> :
+      {!allowed ? <section className="reportCard"><p>Disponível apenas a administradores.</p><Link href={settingsHref("meus-dados")}>Voltar a Meus dados</Link></section> :
         isAccountSection(section) ? <AccountSettings key={section + companyId} section={section} userId={user.id} email={user.email} companyId={companyId} /> :
         !selected ? (section === "dados-empresa" ? <section className="reportCard">
           <h2>Cadastre a empresa</h2><p>Se sua equipe já usa o INEPAD Reembolso, peça ao administrador para cadastrar seu e-mail.</p>

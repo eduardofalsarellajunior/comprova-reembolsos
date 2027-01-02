@@ -16,7 +16,7 @@ export default function LoginPage() {
   useEffect(() => {
     let active = true;
     void supabase.auth.getUser().then(({ data }) => {
-      if (active && data.user) router.replace("/relatorios");
+      if (active && data.user) router.replace("/inicio");
     }).catch(() => { /* Sem sessão válida: o formulário continua acessível. */ });
     return () => { active = false; };
   }, [router]);
@@ -32,7 +32,7 @@ export default function LoginPage() {
         ? "Confirme o e-mail antes de entrar. Confira a caixa de entrada e o spam."
         : error.code === "invalid_credentials" ? "E-mail ou senha incorretos. Se não souber a senha, use Esqueci minha senha."
         : "Não foi possível entrar agora. Tente novamente em instantes.");
-      if (data.user) router.replace("/relatorios");
+      if (data.user) router.replace("/inicio");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível autenticar. Tente novamente.");
     } finally {

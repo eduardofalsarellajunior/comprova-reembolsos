@@ -25,7 +25,7 @@ function assertRedirect(response, base, destination) {
   assert.equal(new URL(location, base).href, new URL(destination, base).href);
 }
 
-test("INEPAD Reembolso abre em Relatórios e mantém as operações autenticadas", { timeout: 60000 }, async (t) => {
+test("INEPAD Reembolso abre na Tela Inicial e mantém as operações autenticadas", { timeout: 60000 }, async (t) => {
   const port = await ephemeralPort();
   const base = `http://127.0.0.1:${port}`;
   const server = spawn(process.execPath, [next, "start", "-H", "127.0.0.1", "-p", String(port)], { cwd: root, stdio: ["ignore","pipe","pipe"], windowsHide: true });
@@ -42,9 +42,9 @@ test("INEPAD Reembolso abre em Relatórios e mantém as operações autenticadas
   assert.match(await response.text(), /INEPAD Reembolso/);
 
   const home = await fetch(base, { redirect: "manual" });
-  assertRedirect(home, base, "/relatorios");
+  assertRedirect(home, base, "/inicio");
   const oauthCallback = await fetch(base + "/?code=offline-test&redirect_to=https%3A%2F%2Fexample.test", { redirect: "manual" });
-  assertRedirect(oauthCallback, base, "/relatorios?code=offline-test");
+  assertRedirect(oauthCallback, base, "/inicio?code=offline-test");
   const formerCompany = await fetch(base + "/empresa", { redirect: "manual" });
   assertRedirect(formerCompany, base, "/configuracoes?secao=dados-empresa");
 
@@ -52,7 +52,7 @@ test("INEPAD Reembolso abre em Relatórios e mantém as operações autenticadas
   assert.equal(logo.status, 200, "A marca INEPAD Reembolso deve estar disponível");
   assert.match(logo.headers.get("content-type") || "", /^image\/png\b/);
 
-  for (const [path, marker] of [["/configuracoes", /Carregando configurações/], ["/relatorios", /Carregando relatórios/], ["/aprovacoes", /Carregando aprovações/],
+  for (const [path, marker] of [["/inicio", /Tela Inicial/], ["/configuracoes", /Carregando configurações/], ["/relatorios", /Carregando relatórios/], ["/aprovacoes", /Carregando aprovações/],
     ["/criar-conta", /Criar meu acesso/], ["/recuperar-senha", /Recuperar minha senha/], ["/redefinir-senha", /Definir nova senha/]]) {
     const page = await fetch(base + path);
     assert.equal(page.status, 200, path);
@@ -65,7 +65,6 @@ test("INEPAD Reembolso abre em Relatórios e mantém as operações autenticadas
     ["GET", "/api/reports"], ["GET", "/api/approval-flows"], ["GET", "/api/policies"],
     ["POST", "/api/analyze"], ["POST", `/api/reports/${id}/expenses`],
     ["POST", `/api/reports/${id}/submit`], ["POST", `/api/approvals/${id}/decision`],
-    ["POST", `/api/reports/${id}/paid`],
     ["POST", "/api/team-import"], ["POST", "/api/internal/approval-emails"],
     ["GET", "/api/integrations/conta-azul/status"], ["POST", "/api/integrations/conta-azul/start"],
     ["POST", "/api/integrations/conta-azul/catalog"], ["POST", "/api/integrations/conta-azul/queue"],
@@ -73,6 +72,8 @@ test("INEPAD Reembolso abre em Relatórios e mantém as operações autenticadas
     const api = await fetch(base + path, { method });
     assert.equal(api.status, 401, `${method} ${path}`);
   }
+  const manualPayment = await fetch(base + `/api/reports/${id}/paid`, { method: "POST" });
+  assert.equal(manualPayment.status, 410, "a marcação manual de pagamento foi desativada");
   const contaAzul = await fetch(base + "/api/integrations/conta-azul/callback?code=offline-test", { redirect: "manual" });
   assert.ok([307, 308].includes(contaAzul.status));
   const result = new URL(contaAzul.headers.get("location"), base);

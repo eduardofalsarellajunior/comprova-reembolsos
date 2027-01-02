@@ -60,16 +60,26 @@ export default function ApprovalsPage() {
     setSteps((stepResult.data || []) as Step[]);
     setDecisions((decisionResult.data || []) as Decision[]);
     setMembers((memberResult.data || []) as Member[]);
+    return { reports: reportPayload.reports, instances: (instanceResult.data || []) as Instance[], steps: (stepResult.data || []) as Step[] };
   }, []);
 
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data }) => {
       if (!data.user) return;
-      setUserId(data.user.id);
-      const entries = await loadMyCompanies(data.user.id);
-      const id = entries[0]?.company.id || "";
+      const actorId = data.user.id;
+      setUserId(actorId);
+      const entries = await loadMyCompanies(actorId);
+      const requested = new URLSearchParams(window.location.search);
+      const id = entries.find(({ company }) => company.id === requested.get("empresa"))?.company.id || entries[0]?.company.id || "";
       setCompanies(entries); setCompanyId(id);
-      if (id) await refresh(id);
+      if (!id) return;
+      const result = await refresh(id);
+      const report = result.reports.find((item) => item.id === requested.get("relatorio") && item.company_id === id);
+      const instance = result.instances.find((item) => item.report_id === report?.id && item.status === "pending");
+      if (report && instance && result.steps.some((step) => step.flow_id === instance.flow_id &&
+        step.step_order === instance.current_step && step.approver_user_id === actorId)) {
+        setSelectedId(report.id);
+      }
     }).catch((error) => setNotice(error instanceof Error ? error.message : "Não foi possível carregar sua conta.")).finally(() => setLoading(false));
   }, [refresh]);
   function clearSelection() { setSelectedId(""); setExpenseDetail(null); setReason(""); }

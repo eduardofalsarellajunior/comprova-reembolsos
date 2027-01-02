@@ -14,7 +14,8 @@ async function seed(db) {
       create schema auth; create schema comprova; grant usage on schema comprova to service_role, authenticated;
       create function auth.uid() returns uuid language sql as 'select ''${approver}''::uuid';
       create table comprova.companies(id uuid primary key);
-      create table comprova.company_members(id uuid primary key,company_id uuid,user_id uuid,email text,active boolean);
+      create table comprova.company_members(id uuid primary key,company_id uuid,user_id uuid,email text,active boolean,role text,unique(company_id,id));
+      create table comprova.company_member_profiles(company_id uuid,member_id uuid,full_name text);
       create table comprova.payment_methods(id uuid primary key,company_id uuid,reimbursable boolean);
       create table comprova.projects(id uuid primary key,company_id uuid,name text,active boolean);
       create table comprova.reports(id uuid primary key,company_id uuid,owner_id uuid,currency text,
@@ -26,9 +27,12 @@ async function seed(db) {
       create table comprova.conta_azul_company_connections(company_id uuid, status text, external_company_id text,catalog_at timestamptz,catalog jsonb);
       create table comprova.conta_azul_company_mappings(company_id uuid,external_company_id text,
         financial_account_id text,suppliers jsonb,projects jsonb,updated_at timestamptz);
-      grant select on comprova.conta_azul_company_mappings,comprova.conta_azul_company_connections to service_role;
+      grant select on comprova.conta_azul_company_mappings,comprova.conta_azul_company_connections,comprova.company_members,comprova.company_member_profiles to service_role;
       insert into comprova.companies values ('${company}');
-      insert into comprova.company_members values ('${id(13)}','${company}','${owner}','owner@example.test',true);
+      insert into comprova.company_members values ('${id(13)}','${company}','${owner}','owner@example.test',true,'employee'),
+        ('${id(15)}','${company}','${id(16)}','controller@example.test',true,'admin'),
+        ('${id(17)}','${company}','${approver}','other@example.test',true,'admin');
+      insert into comprova.company_member_profiles values ('${company}','${id(13)}','Solicitante QA');
       insert into comprova.payment_methods values ('${payment}','${company}',true);
       insert into comprova.projects values ('${project}','${company}','Projeto QA',true);
       insert into comprova.reports(id,company_id,owner_id,currency,payment_method_id,status,approved_at,total_amount,report_code,name) values
@@ -113,12 +117,15 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
     CONTA_AZUL_AUTO_SEND_ENABLED:"false", CONTA_AZUL_AUTO_SEND_COMPANY_ID:company,
     CONTA_AZUL_AUTO_SEND_AFTER:new Date(Date.now()-60_000).toISOString(),
     CONTA_AZUL_SYNC_CRON_SECRET:secret, CONTA_AZUL_REDIRECT_URI:origin+"/api/integrations/conta-azul/callback", VERCEL_ENV:"production",
-    CONTA_AZUL_CONTROLLER_EMAIL:"controller@example.test", CONTA_AZUL_SUPPLIER_NOTICE_ENABLED:"true",
+    CONTA_AZUL_CONTROLLER_MEMBER_ID:id(15), CONTA_AZUL_SUPPLIER_NOTICE_ENABLED:"true",
     COMPROVA_EMAIL_PROVIDER:"resend", COMPROVA_EMAIL_FROM:"test@example.test", RESEND_API_KEY:"fixture-mail-key",
   };
   const saved = Object.fromEntries(Object.keys(cfg).map(k=>[k,process.env[k]]));
   Object.assign(process.env,cfg);
-  t.after(()=>{ for(const [k,v] of Object.entries(saved)) v===undefined ? delete process.env[k] : process.env[k]=v; });
+  t.after(()=>{ for(const [k,v] of Object.entries(saved)) {
+    if (v===undefined) delete process.env[k];
+    else process.env[k]=v;
+  }});
   const mocks = {
     // Thin service adapter: route and worker are the real modules. SQL and role
     // permissions execute against disposable Postgres; only transport is mocked.
@@ -134,6 +141,11 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
             [arg.p_report,arg.p_company,arg.p_erp,arg.p_after,arg.p_notice]);
           return {data:rows[0].claimed,error:null};
         }
+        if(name==="record_conta_azul_exact_supplier_issue") {
+          const {rows}=await db.query("select comprova.record_conta_azul_exact_supplier_issue($1,$2,$3,$4,$5,$6) as saved",
+            [arg.p_report,arg.p_company,arg.p_erp,arg.p_after,arg.p_issue,arg.p_name]);
+          return {data:rows[0].saved,error:null};
+        }
         assert.equal(name,"reserve_conta_azul_payable");
         const {rows}=await db.query("select comprova.reserve_conta_azul_payable($1,$2,$3,$4,$5,$6,$7,$8,$9) as reserved",
           [arg.p_report,arg.p_company,arg.p_erp,arg.p_approval,arg.p_approved_at,arg.p_after,arg.p_competence,arg.p_catalog_at,arg.p_mapped_at]);
@@ -142,7 +154,13 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
       from(tableName) {
         let update, filters={};
         const chain={
-          select(columns) { assert.equal(columns,tableName==="company_members"?"email":tableName==="conta_azul_automation_activation"?"starts_at":"financial_account_id,updated_at"); return chain; },
+          select(columns) {
+            const expected={company_members:["email","id,email"],company_member_profiles:["full_name"],
+              conta_azul_supplier_expectations:["supplier_id"],conta_azul_automation_activation:["starts_at"],
+              conta_azul_company_mappings:["financial_account_id,updated_at"]};
+            assert.ok(expected[tableName]?.includes(columns), `${tableName}: ${columns}`);
+            return chain;
+          },
           update(values){ update=values; return chain; },
           eq(k,v) {
             filters[k]=v;
@@ -159,8 +177,18 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
               return {data:rows[0]??null,error:null};
             }
             if (tableName==="company_members") {
-              const {rows}=await db.query("select email from comprova.company_members where company_id=$1 and user_id=$2 and active",
-                [filters.company_id,filters.user_id]);
+              const {rows}=filters.id
+                ? await db.query("select email from comprova.company_members where company_id=$1 and id=$2 and active and role=$3",
+                    [filters.company_id,filters.id,filters.role])
+                : await db.query("select id,email from comprova.company_members where company_id=$1 and user_id=$2 and active",
+                    [filters.company_id,filters.user_id]);
+              return {data:rows[0]??null,error:null};
+            }
+            if (tableName==="company_member_profiles" || tableName==="conta_azul_supplier_expectations") {
+              const {rows}=tableName==="company_member_profiles"
+                ? await db.query("select full_name from comprova.company_member_profiles where company_id=$1 and member_id=$2",[filters.company_id,filters.member_id])
+                : await db.query("select supplier_id from comprova.conta_azul_supplier_expectations where company_id=$1 and member_id=$2 and erp_company=$3",
+                    [filters.company_id,filters.member_id,filters.erp_company]);
               return {data:rows[0]??null,error:null};
             }
             assert.equal(tableName,"conta_azul_company_mappings");
@@ -213,17 +241,21 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
     }));
     return [response.status,await response.json()];
   };
-  let written=null, sendCalls=0, visible=false, expectedDue=null, wrongTenant=false, supplierMissing=false, notices=0;
+  let written=null, sendCalls=0, visible=false, expectedDue=null, wrongTenant=false, supplierMissing=false;
+  const notices=new Set();
   t.mock.method(globalThis,"fetch",async (url,init)=>{
     const target=new URL(url);
     if(target.href==="https://api.resend.com/emails"){
       assert.equal(init.method,"POST");
-      notices++;
-      assert.equal(notices,1);
-      assert.equal(init.headers["Idempotency-Key"],"inepad-conta-azul-supplier/"+report);
       const mail=JSON.parse(init.body);
-      assert.deepEqual(mail.to,["controller@example.test"]);
+      assert.equal(mail.to.length,1);
+      const recipient=mail.to[0];
+      assert.ok(["controller@example.test","owner@example.test"].includes(recipient));
+      assert.equal(notices.has(recipient),false,"não repete mensagens para o mesmo relatório");
+      notices.add(recipient);
+      assert.equal(init.headers["Idempotency-Key"],"inepad-conta-azul-supplier-exact/"+report+"/"+(recipient.startsWith("controller")?"controller":"requester"));
       assert.match(mail.text,/INP-7/);
+      assert.match(mail.text,/Solicitante QA.*nome completo exato/);
       assert.doesNotMatch(mail.text,/owner@|cpf|pix/i);
       return Response.json({id:"mail-fixture"});
     }
@@ -235,10 +267,11 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
     }
     if(target.pathname==="/v1/pessoas"){
       assert.equal(init.method,"GET");
-      assert.equal(target.searchParams.get("emails"),"owner@example.test");
+      assert.equal(target.searchParams.get("nomes"),"Solicitante QA");
+      assert.equal(target.searchParams.has("emails"),false);
       assert.equal(target.searchParams.get("tipo_perfil"),"Fornecedor");
       return Response.json(supplierMissing ? {items:null,totalItems:0} :
-        {items:[{id:supplier,email:"owner@example.test",ativo:true}],totalItems:1});
+        {items:[{id:supplier,nome:"Solicitante QA",email:"erp@example.test",ativo:true}],totalItems:1});
     }
     if(target.pathname==="/v1/financeiro/contas-a-pagar"){
       assert.equal(init.method,"POST");
@@ -267,6 +300,8 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
   });
   try {
     await seed(db);
+    await db.exec(await load("20270102180550_comprova_conta_azul_exact_supplier.sql"));
+    await db.query("insert into comprova.conta_azul_supplier_expectations(company_id,member_id,erp_company,supplier_id) values($1,$2,$3,$4)",[company,id(13),erp,supplier]);
     assert.deepEqual(await call(),[503,{outcome:"disabled"}]);
     assert.equal((await call("incorrect"))[0],401);
     process.env.CONTA_AZUL_AUTO_SEND_ENABLED="true";
@@ -282,10 +317,15 @@ test("internal route uses the real SQL queue and one simulated ERP write; an int
     supplierMissing=true;
     assert.deepEqual(await call(),[200,{outcome:"supplier_notice_sent"}]);
     assert.equal(sendCalls,0);
+    const alerts = (user) => db.query("select issue,searched_name from comprova.list_conta_azul_exact_supplier_alerts($1,$2,$3,$4)",
+      [company,user,id(15),report]);
+    assert.deepEqual((await alerts(owner)).rows,[{issue:"missing",searched_name:"Solicitante QA"}]);
+    assert.deepEqual((await alerts(id(16))).rows,(await alerts(owner)).rows);
+    assert.deepEqual((await alerts(approver)).rows,[],"outro administrador não recebe o aviso");
     assert.deepEqual(await call(),[200,{outcome:"no_eligible_report"}]);
     await db.exec("update comprova.conta_azul_supplier_checks set retry_at=now()-interval '1 hour'");
     assert.deepEqual(await call(),[200,{outcome:"supplier_missing"}]);
-    assert.equal(notices,1);
+    assert.equal(notices.size,2);
     assert.equal(sendCalls,0);
     await db.exec("update comprova.conta_azul_supplier_checks set retry_at=now()-interval '1 hour'");
     supplierMissing=false;

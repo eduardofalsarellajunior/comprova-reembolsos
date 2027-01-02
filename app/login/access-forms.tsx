@@ -81,7 +81,7 @@ export function CreateAccountForm() {
         email: email.trim().toLowerCase(), password, options: { emailRedirectTo: window.location.origin },
       });
       if (error && error.code !== "user_already_exists" && error.code !== "email_exists") throw error;
-      if (data?.session) { router.replace("/relatorios"); return; }
+      if (data?.session) { router.replace("/inicio"); return; }
       setPassword(""); setConfirmation(""); setRequested(true);
     } catch (error) {
       setNotice({ text: formError(error), error: true });

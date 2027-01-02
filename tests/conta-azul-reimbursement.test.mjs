@@ -9,7 +9,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } });
 const { contaAzulAutoSendGate, planContaAzulReimbursement, processApprovedReimbursement,
   verifyReimbursementInContaAzul } = await import("../lib/conta-azul-reimbursement.ts");
-const { classifyContaAzulSupplier, missingSupplierNotice } = await import("../lib/conta-azul-supplier.ts");
+const { classifyContaAzulSupplier, missingSupplierNotice, classifyExactContaAzulSupplier, exactSupplierNotice } = await import("../lib/conta-azul-supplier.ts");
 
 const id = n => "00000000-0000-4000-8000-" + String(n).padStart(12,"0");
 const now = new Date("2027-01-02T12:00:00Z");
@@ -29,6 +29,25 @@ const catalog = {
 const mappings = { financial_account_id:id(6) };
 const draft = planContaAzulReimbursement(work,catalog,mappings,id(8),now);
 
+test("nome exato exige fornecedor ativo, único e com identidade confirmada", () => {
+  const identity = { name: "Ana Ação", expectedId: id(8), email: "ana@example.test" };
+  const row = { id: id(8), nome: identity.name, ativo: true, email: "outro@example.test" };
+  const run = (items, person = identity, totalItems = items.length) => classifyExactContaAzulSupplier({ items,totalItems },person).kind;
+  assert.equal(run([row]),"found");
+  assert.equal(run([{ ...row,nome:"Ana Acao" }]),"missing");
+  assert.equal(run([{ ...row,nome:"ANA AÇÃO" }]),"missing");
+  assert.equal(run([{ ...row,ativo:false }]),"missing");
+  assert.equal(run([row,{ ...row,id:id(9) }]),"ambiguous");
+  assert.equal(run([{ ...row,id:id(9),email:identity.email }]),"identity_mismatch");
+  assert.equal(run([row],{ ...identity,expectedId:null }),"identity_mismatch");
+  assert.equal(run([{ ...row,email:identity.email }],{ ...identity,expectedId:null }),"found");
+  assert.equal(run([row],identity,2),"unconfirmed");
+  assert.equal(run([{ ...row,ativo:undefined }]),"unconfirmed");
+  const notice=exactSupplierNotice(identity.email,work.report_code,"Ana <Ação>","missing");
+  assert.match(notice.text,/nome completo exato/);
+  assert.match(notice.html,/Ana &lt;Ação&gt;/);
+});
+
 test("rota de aprovação aciona o ERP só após decisão final e usa o relatório do banco", async (t) => {
   const origin="https://comprova-reembolsos.vercel.app";
   const config={
@@ -38,7 +57,10 @@ test("rota de aprovação aciona o ERP só após decisão final e usa o relatór
   };
   const old=Object.fromEntries(Object.keys(config).map(key=>[key,process.env[key]]));
   Object.assign(process.env,config);
-  t.after(()=>{for(const [key,value] of Object.entries(old)) value===undefined ? delete process.env[key] : process.env[key]=value;});
+  t.after(()=>{for(const [key,value] of Object.entries(old)) {
+    if (value===undefined) delete process.env[key];
+    else process.env[key]=value;
+  }});
   const state={result:{status:"submitted",report_id:work.report_id}, error:null, tasks:[], sent:[], mail:[]};
   globalThis.__inepadApprovalDispatchQa=state;
   t.after(()=>delete globalThis.__inepadApprovalDispatchQa);

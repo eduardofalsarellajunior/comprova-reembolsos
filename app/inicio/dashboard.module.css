@@ -1,0 +1,26 @@
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.sectionHeader h2 { margin: 0; }
+.approvals { border-inline-start: 4px solid #cf9300; }
+.count {
+  font-size: .8em;
+  background: #fff2cc;
+  color: #644b08;
+  border-radius: 999px;
+  padding: 1px 9px;
+  margin-inline-start: 6px;
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 10px;
+  margin: 18px 0 0;
+}
+.summary > div { background: #f6f8fb; border: 1px solid #d5deeb; border-radius: 10px; padding: 14px; }
+.summary dd { font-size: 25px; font-weight: 750; margin: 6px 0 0; font-variant-numeric: tabular-nums; }

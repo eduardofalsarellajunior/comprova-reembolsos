@@ -1,7 +1,7 @@
 import { claimCatalog, expectedCnpj, lockedAccessToken, saveWithLock } from "@/lib/conta-azul-server";
 import { contaAzulRead, hasCompleteContaAzulCatalog, validateContaAzulCompany } from "@/lib/conta-azul";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { accountingEmail, classifyContaAzulSupplier, missingSupplierNotice } from "@/lib/conta-azul-supplier";
+import { accountingEmail, classifyExactContaAzulSupplier, controllerMemberId, exactSupplierName, exactSupplierNotice } from "@/lib/conta-azul-supplier";
 import { createEmailProvider } from "@/lib/email-server";
 import {
   monthOfSend, planContaAzulReimbursement, processApprovedReimbursement, verifyReimbursementInContaAzul,
@@ -79,31 +79,55 @@ export async function consumeOneApprovedReimbursement(gate: { companyId: string;
     let draft: ReimbursementDraft | null = null;
     if (!work.reserved_competence) {
       if (mapError || !map) return "bindings_missing";
-      const recipient = accountingEmail(process.env.CONTA_AZUL_CONTROLLER_EMAIL);
       const defer = (notify: boolean) => admin.rpc("defer_conta_azul_supplier", {
         p_report: work.report_id, p_company: gate.companyId, p_erp: erp, p_after: gate.after, p_notice: notify,
       });
-      const { data: member, error: memberError } = await admin.from("company_members").select("email")
+      const { data: member, error: memberError } = await admin.from("company_members").select("id,email")
         .eq("company_id",gate.companyId).eq("user_id",work.requester_id).eq("active",true).maybeSingle();
+      if (memberError || !member) return "requester_lookup_unavailable";
       const email = accountingEmail(member?.email);
-      if (memberError) return "requester_lookup_unavailable";
-      const supplier = email
-        ? classifyContaAzulSupplier(await contaAzulRead(token, "/v1/pessoas", new URLSearchParams({
-          pagina: "1", tamanho_pagina: "10", tipo_perfil: "Fornecedor", emails: email,
-        })), email)
-        : { kind: "unconfirmed" } as const;
+      const [profile, binding] = await Promise.all([
+        admin.from("company_member_profiles").select("full_name").eq("company_id",gate.companyId).eq("member_id",member.id).maybeSingle(),
+        admin.from("conta_azul_supplier_expectations").select("supplier_id").eq("company_id",gate.companyId)
+          .eq("member_id",member.id).eq("erp_company",erp).maybeSingle(),
+      ]);
+      if (profile.error || binding.error) return "requester_lookup_unavailable";
+      const name = exactSupplierName(profile.data?.full_name);
+      const supplier = name
+        ? classifyExactContaAzulSupplier(await contaAzulRead(token, "/v1/pessoas", new URLSearchParams({
+          pagina: "1", tamanho_pagina: "50", tipo_perfil: "Fornecedor", nomes: name,
+        })), { name, expectedId: binding.data?.supplier_id ?? null, email })
+        : { kind: "name_missing" } as const;
       if (supplier.kind !== "found") {
-        const message = supplier.kind === "missing" && recipient ? missingSupplierNotice(recipient, work.report_code) : null;
-        const provider = message && process.env.CONTA_AZUL_SUPPLIER_NOTICE_ENABLED === "true"
-          ? createEmailProvider(process.env) : null;
-        const claim = await defer(!!provider);
+        if (supplier.kind === "unconfirmed") {
+          await defer(false);
+          return "supplier_not_confirmed";
+        }
+        const issue = supplier.kind;
+        const provider = process.env.CONTA_AZUL_SUPPLIER_NOTICE_ENABLED === "true" ? createEmailProvider(process.env) : null;
+        const controllerId = controllerMemberId(process.env);
+        const controller = provider && controllerId ? await admin.from("company_members").select("email")
+          .eq("id",controllerId).eq("company_id",gate.companyId).eq("active",true).eq("role","admin").maybeSingle() : null;
+        const controllerEmail = accountingEmail(controller?.data?.email);
+        // Two separate messages avoid disclosing the address of either recipient.
+        const recipients = [["requester",email],["controller",controllerEmail]] as const;
+        const claim = await defer(Boolean(provider && email && controllerEmail));
         if (claim.error) return "supplier_pending_not_recorded";
-        if (!provider || !message || claim.data !== true) return supplier.kind === "missing" ? "supplier_missing" : "supplier_not_confirmed";
-        const delivery = await provider.send(message, `inepad-conta-azul-supplier/${work.report_id}`);
-        const state = delivery.success ? "sent" : delivery.retryable ? "pending" : "failed";
+        const recorded = await admin.rpc("record_conta_azul_exact_supplier_issue", {
+          p_report:work.report_id,p_company:gate.companyId,p_erp:erp,p_after:gate.after,p_issue:issue,p_name:name,
+        });
+        if (recorded.error || recorded.data !== true) return "supplier_pending_not_recorded";
+        if (!provider || claim.data !== true) return supplier.kind === "missing" ? "supplier_missing" : "supplier_not_confirmed";
+        const delivery = await Promise.all(recipients.filter(([kind,to]) => kind !== "controller" || to !== email)
+          .map(async ([kind,to]) => {
+            const message = to ? exactSupplierNotice(to,work.report_code,name,issue) : null;
+            return message ? provider.send(message,`inepad-conta-azul-supplier-exact/${work.report_id}/${kind}`) : null;
+          }));
+        const sent = delivery.length > 0 && delivery.every(item => item?.success === true);
+        const state = sent ? "sent" : delivery.some(item => item?.success === false && item.retryable) ? "pending" : "failed";
         const { error } = await admin.from("conta_azul_supplier_checks").update({ notice_state: state })
           .eq("report_id",work.report_id).eq("erp_company",erp).eq("notice_state","pending");
-        return error ? "supplier_notice_unconfirmed" : delivery.success ? "supplier_notice_sent" : "supplier_notice_not_sent";
+        return error ? "supplier_notice_unconfirmed" : sent ? "supplier_notice_sent" : "supplier_notice_not_sent";
       }
       try { draft = planContaAzulReimbursement(work, catalog, map, supplier.id, new Date()); }
       catch { return "bindings_or_report_invalid"; }

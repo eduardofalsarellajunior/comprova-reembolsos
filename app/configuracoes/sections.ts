@@ -32,7 +32,7 @@ export function isAccountSection(section: string): section is (typeof accountSec
   return accountSections.some((value) => value === section);
 }
 export function settingsHref(section: SettingsSection) {
-  return section === "meus-dados" ? "/configuracoes" : `/configuracoes?secao=${section}`;
+  return `/configuracoes?secao=${section}`;
 }
 export function canSeeSettings(item: SettingsItem, role?: string, hasCompany = false) {
   return item.access === "account" || role === "admin" ||
