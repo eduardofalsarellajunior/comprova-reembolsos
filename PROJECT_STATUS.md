@@ -2,7 +2,7 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
-**Conta Azul — preenchimento por projeto preparado (01/01/2027):** 28 pares aprovados mais Prospecções → Comercial. O centro é preenchido por projeto, inclusive em rateios, preservando percentuais e centros já gravados. Testado com banco simulado. A publicação e a gravação dos vínculos aguardam a confirmação dos 29 destinos no catálogo atualizado; a última consulta disponível era de 29/12.
+**Em produção — centro de custo automático por projeto (01/01/2027):** 29 centros ativos confirmados no catálogo atualizado e vínculos gravados, incluindo Prospecções → Comercial. O centro é preenchido por projeto, inclusive em rateios, preservando percentuais e centros já gravados. A interface e o salvamento foram testados com dados fictícios; o domínio de produção foi verificado sem aprovar, criar contas a pagar ou dar baixa.
 
 **Conferência de despesas — melhoria preparada:** bloqueios já existentes por campos obrigatórios são anunciados em vermelho, com `?`, aviso e motivos por item na revisão da IA, no Histórico e em Despesas Avulsas. Testado localmente. Sem mudança de regras no banco ou publicação desta revisão.
 

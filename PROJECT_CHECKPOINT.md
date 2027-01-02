@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — publicar centros de custo automáticos
+
+- **2027-01-01, Local/Windows, clone isolado, continuidade remota `58cdfb7`:** usuário atualizou os cadastros e autorizou produção sem contas a pagar. O catálogo atualizado em 01/01 às 22:47 (Brasília) confirmou 29 centros ativos, zero vínculos prévios e zero conflitos. Inclui Prospecções → Comercial.
+- **Antes da publicação:** a produção continua no deployment `dpl_Dv2M6k5axqe76do64QDXUmvHixkK`, com 102 fontes confirmadas pelo hash. Preparado pacote sobre essa base com quatro fontes substituídas e duas adicionadas, excluindo a melhoria visual sem autorização. O teste prévio de compilação e Chromium usou dados fictícios. Nenhum título será criado nesta etapa.
+- **22:51 -03:00:** confirmados 29 vínculos gravados em uma única operação no schema `comprova`, com releitura exata dos pares e zero conflitos. Conta pagadora, categorias e fornecedores inalterados. A Vercel está compilando o deployment `dpl_Hwgd9i9kgk7gcm7h1VoDj5D4we8k`, de produção com 104 fontes esperadas. Reexecutados três testes direcionados: passaram.
+- **Publicação verificada:** `dpl_Hwgd9i9kgk7gcm7h1VoDj5D4we8k` `READY` e ativo no domínio oficial. Os 104 hashes coincidem. Relatórios e Configurações retornaram 200, e as consultas de relatórios e centros sem sessão retornaram 401. O recorte de erros e falhas do novo deployment não apresentou registros. Versão anterior disponível. Sem migração, aprovação, conta a pagar, envio ao ERP ou baixa por esta publicação.
+- **Próxima ação exata:** se o titular quiser conferir na interface, abra um relatório em edição, selecione um projeto (ou dois para rateio) e confira o centro automático de cada linha. Não é necessário enviar ou aprovar. Não houve teste autenticado em produção.
+
 ## Checkpoint atual — centro de custo automático por projeto
 
 - **2027-01-01 21:31 -03:00, Local/Windows, clone isolado, `codex/continuity`, base `e16184d`:** usuário aprovou os 28 pares e indicou Prospecções → Comercial. Conferidos os 29 pares no catálogo de centros ativos de 29/12, com zero vínculos previamente gravados e sem conflitos. Catálogo ainda não atualizado; solicitada nova consulta em Configurações → Integrações → Conta Azul.
