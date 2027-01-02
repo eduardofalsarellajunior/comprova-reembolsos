@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — unificar cinco membros e publicar a interface
+
+- **2027-01-02, Local/Windows, clone isolado, revisão remota `75cb772`:** usuário confirmou cinco pares como a mesma pessoa, autorizou consolidar cadastros e publicar os ajustes e confirmou o domínio `@inepad.com.br` no caso de grafia incorreta.
+- **Inventário:** dez cadastros ativos; os cinco antigos não estão ligados a login do aplicativo. O relatório aprovado e os anexos permanecem na conta atual do responsável. Há 12 projetos a mover para o cadastro atual; o vínculo antigo de aprovação tem equivalente exato no atual. Não há vínculos de políticas a migrar. A correção do domínio preserva a parte anterior ao `@` e não conflita com outros cadastros da empresa.
+- **Consolidado e verificado:** cinco registros antigos inativos e cinco cadastros atuais com domínio `@inepad.com.br`. Corrigida uma grafia de domínio. Preservados os papéis, dados atuais e arquivos; 12 vínculos de projeto transferidos; cinco eventos de auditoria registrados. O relatório aprovado mantém o titular, o valor, oito despesas vinculadas e fila sem tentativa de envio. Nenhuma operação de Auth, ERP ou pagamento.
+- **Publicado e conferido:** `dpl_BXak9eumLUJ22BLadmYJ9K8BvT46` READY, alvo produção, domínio oficial confirmado. Os 111 hashes coincidem; 11 substituições e três fontes novas, todas de interface/validação de apresentação. Meus dados, Equipe, Relatórios e Despesas Avulsas retornaram 200. Catálogo sem sessão retornou 401; recorte do deployment sem erros. Versão anterior disponível. Não houve teste com login real nem tentativa de envio ao ERP.
+- **Próxima ação exata:** titulares testam o acesso com o e-mail corporativo atual e conferem as telas publicadas. Para o relatório já aprovado, validar a correspondência ativa do fornecedor no Conta Azul antes de eventual reprocessamento individual autorizado. Não reaprovar, dar baixa, publicar vínculos por nome ou alterar o cadastro de Auth.
+
 ## Checkpoint atual — botões de ação e rolagem nas tabelas
 
 - **2027-01-02 14:34 -03:00, Local/Windows, clone isolado, base remota `9591d4c`:** na seção Meus dados, a regra geral de botões deixou o fundo do botão primário transparente, mantendo o texto branco. O hover devolvia o fundo preenchido.

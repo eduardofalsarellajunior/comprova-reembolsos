@@ -2,13 +2,15 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
-**Ajustes de interface preparados (02/01/2027):** botões de ação têm caixa e contraste em repouso; “Salvar meus dados” distingue o estado disponível do desabilitado. As tabelas largas têm controle horizontal no topo e coluna de identificação fixa. Testado localmente; sem publicação em produção.
+**Em produção — ajustes de interface (02/01/2027):** botões de ação têm caixa e contraste em repouso; “Salvar meus dados” distingue o estado disponível do desabilitado. As tabelas largas têm controle horizontal no topo e coluna de identificação fixa. Testado com dados fictícios em desktop e celular; publicação confirmada no domínio oficial.
+
+**Cadastros consolidados em produção (02/01/2027):** cinco pares autorizados foram unificados no esquema da aplicação. Os cinco antigos foram preservados como inativos; os atuais usam `@inepad.com.br`, com uma correção de domínio. Papéis, histórico e logins de Auth foram preservados; 12 vínculos de projeto foram transferidos. Nenhuma mudança ou envio ao Conta Azul.
 
 **Em produção — quatro status e pagamento pelo Conta Azul (01/01/2027):** Em aberto, Pendente de Aprovação, Aprovado e Pago. Devoluções voltam a Em aberto e mantêm o motivo. A consulta diária é somente de leitura e só confirma quitação integral do título vinculado, em reais e sem saldo. Marcação manual desativada na interface, na rota e no banco. Publicação conferida; primeira execução agendada e primeira quitação real ainda não observadas. Não cria títulos nem dá baixa.
 
 **Em produção — centro de custo automático por projeto (01/01/2027):** 29 centros ativos confirmados no catálogo atualizado e vínculos gravados, incluindo Prospecções → Comercial. O centro é preenchido por projeto, inclusive em rateios, preservando percentuais e centros já gravados. A interface e o salvamento foram testados com dados fictícios; o domínio de produção foi verificado sem aprovar, criar contas a pagar ou dar baixa.
 
-**Conferência de despesas — melhoria preparada:** bloqueios já existentes por campos obrigatórios são anunciados em vermelho, com `?`, aviso e motivos por item na revisão da IA, no Histórico e em Despesas Avulsas. Testado localmente. Sem mudança de regras no banco ou publicação desta revisão.
+**Em produção — conferência de despesas (02/01/2027):** bloqueios já existentes por campos obrigatórios são anunciados em vermelho, com `?`, aviso e motivos por item na revisão da IA, no Histórico e em Despesas Avulsas. Testado localmente e incluído na publicação de interface; sem mudança de regras no banco.
 
 **Em produção — Despesas Avulsas (01/01/2027):** seleção múltipla, edição individual, exclusão com confirmação e atribuição a relatório próprio/editável da mesma empresa. O Histórico distingue revisão de confirmação e oferece link para abrir o destino. Migration e deployment verificados; teste autenticado com dados fictícios realizado em isolamento. Nenhuma alteração no relatório existente ou no Conta Azul nesta publicação.
 
