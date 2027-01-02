@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ScrollableTable from "@/app/scrollable-table";
 import { supabase } from "@/lib/workspace-browser";
 import styles from "./project-settings.module.css";
 
@@ -183,7 +184,7 @@ export function ProjectSettings({ companyId, members, onChanged }: { companyId: 
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {actionError && <p role="alert" className={styles.error}>{actionError}</p>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
-    {!!visible.length && <div className={styles.tableScroll}>
+    {!!visible.length && <ScrollableTable label="Projetos" className={styles.tableScroll}>
       <table className={styles.table}><thead><tr><th>Nome</th><th>Membros</th><th>Ações</th></tr></thead>
         <tbody>{visible.map((project) => <tr key={project.id}><td>
           <strong>{project.name}</strong>{project.code && <small>Código: {project.code}</small>}
@@ -195,7 +196,7 @@ export function ProjectSettings({ companyId, members, onChanged }: { companyId: 
             </button>
           </div></td></tr>)}</tbody>
       </table>
-    </div>}
+    </ScrollableTable>}
     {!loading && !error && !visible.length && <p className="muted">{search ? "Nenhum projeto encontrado." : activeTab ? "Nenhum projeto ativo." : "Nenhum projeto inativo."}</p>}
     {editing && <ProjectEditor companyId={companyId} initial={editing} members={members} selected={links.filter((item) => item.project_id === editing.id).map((item) => item.member_id)}
       close={() => setEditing(null)} finish={(active) => {

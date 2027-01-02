@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import ScrollableTable from "@/app/scrollable-table";
 import { supabase, type Member } from "@/lib/workspace-browser";
 import styles from "./policy-settings.module.css";
 
@@ -170,14 +171,14 @@ export function ExpensePolicySettings({ companyId, admin = false }: { companyId:
     {!!data?.legacyRules.length && <aside className={styles.editor} aria-label="Regras anteriores ainda vigentes">
       <h3>Regras anteriores ainda vigentes</h3>
       <p className="muted">Estas regras também são verificadas no envio. Salvar os limites abaixo não altera nem desativa as regras anteriores.</p>
-      <div className={styles.scroll}><table className={styles.table}>
+      <ScrollableTable label="Regras de despesa" className={styles.scroll}><table className={styles.table}>
         <thead><tr><th scope="col">Regra</th><th scope="col">Tipo</th><th scope="col">Valor por despesa</th><th scope="col">Dias passados</th><th scope="col">Comprovante</th></tr></thead>
         <tbody>{data.legacyRules.map((rule) => <tr key={rule.id}>
           <th scope="row">{rule.name}</th><td>{rule.category || "Todos"}</td>
           <td>{rule.max_amount == null ? "Sem limite" : Number(rule.max_amount).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</td>
           <td>{rule.max_days_after_expense ?? "Sem limite"}</td><td>{rule.requires_receipt ? "Obrigatório" : "Não exigido por esta regra"}</td>
         </tr>)}</tbody>
-      </table></div>
+      </table></ScrollableTable>
     </aside>}
     {data && draft && (admin || draft.id) && <>
       <label className={styles.search}>Política
@@ -199,7 +200,7 @@ export function ExpensePolicySettings({ companyId, admin = false }: { companyId:
             <label>Limite máximo de dias futuros<input disabled={!admin || busy} type="number" min="0" max="36500" step="1" placeholder="Sem limite" value={draft.future} onChange={(event) => setDraft({ ...draft, future: event.target.value })} /></label>
           </div>
           <p className="muted">Regras em Real (R$). O período usa a data da despesa. Em branco não há limite nesta política. Regras anteriores, quando existentes, continuam sendo verificadas no envio.</p>
-          <div className={styles.scroll}><table className={styles.table}>
+          <ScrollableTable label="Limites de despesas" className={styles.scroll}><table className={styles.table}>
             <thead><tr><th scope="col">Tipo de despesa</th><th scope="col">Limite de valor</th><th scope="col">Limite de lançamentos</th><th scope="col">Permite ultrapassar limites</th></tr></thead>
             <tbody>{data.categories.filter((item) => item.active || draft.limits[item.id]).map((category) => {
               const limit = draft.limits[category.id] ?? blankLimit(category.id);
@@ -220,7 +221,7 @@ export function ExpensePolicySettings({ companyId, admin = false }: { companyId:
                 <td><select aria-label={`Ultrapassar limites: ${category.name}`} value={limit.allow_exceed ? "yes" : "no"} disabled={!admin || busy} onChange={(event) => setLimit(category.id, { allow_exceed: event.target.value === "yes" })}><option value="no">Não</option><option value="yes">Sim</option></select></td>
               </tr>;
             })}</tbody>
-          </table></div>
+          </table></ScrollableTable>
         </>}
         {admin && <div className={`${styles.actions} ${styles.sectionTitle}`}><button className="dark" type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar todos"}</button></div>}
       </form>
@@ -454,7 +455,7 @@ export function MileagePolicySettings({ companyId, admin = false }: { companyId:
         <h3>Políticas específicas de percurso</h3>
         <button className="dark" type="button" disabled={busy} onClick={() => openPolicy("")}>Criar política</button>
       </div>}
-      {admin && <div className={styles.scroll}>
+      {admin && <ScrollableTable label="Políticas específicas de percurso" className={styles.scroll}>
         <table className={styles.table}>
           <thead><tr><th scope="col">Política</th><th scope="col">Valor por km</th><th scope="col">Gerenciar</th></tr></thead>
           <tbody>{data.policies.filter((policy) => !policy.is_default).map((policy) => <tr key={policy.id}>
@@ -467,7 +468,7 @@ export function MileagePolicySettings({ companyId, admin = false }: { companyId:
             </div></td>
           </tr>)}</tbody>
         </table>
-      </div>}
+      </ScrollableTable>}
     </>}
     {data && tab === "routes" && <>
       {admin && <div className={styles.header}><h3>Trechos cadastrados</h3><button className="dark" type="button" disabled={busy} onClick={() => setRouteDraft(emptyRoute)}>Novo trecho</button></div>}
@@ -484,7 +485,7 @@ export function MileagePolicySettings({ companyId, admin = false }: { companyId:
         </div>
       </form>}
       <label className={styles.search}>Pesquisar<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar título, origem ou destino" /></label>
-      <div className={styles.scroll}><table className={styles.table}>
+      <ScrollableTable label="Trechos cadastrados" className={styles.scroll}><table className={styles.table}>
         <thead><tr><th scope="col">Título</th><th scope="col">Origem</th><th scope="col">Destino</th><th scope="col">Quilometragem</th>{admin && <th scope="col">Gerenciar</th>}</tr></thead>
         <tbody>{visible?.map((route) => <tr key={route.id}>
           <th scope="row">{route.title}{route.active ? "" : " (inativo)"}</th><td>{route.origin}</td><td>{route.destination}</td>
@@ -494,7 +495,7 @@ export function MileagePolicySettings({ companyId, admin = false }: { companyId:
             <button type="button" disabled={busy} aria-label={`${route.active ? "Desativar" : "Ativar"} ${route.title}`} onClick={() => void toggleRoute(route)}>{route.active ? "Desativar" : "Ativar"}</button>
           </div></td>}
         </tr>)}</tbody>
-      </table></div>
+      </table></ScrollableTable>
       {visible?.length === 0 && <p className="muted">Nenhum trecho encontrado.</p>}
     </>}
   </section>;

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import ScrollableTable from "@/app/scrollable-table";
 import { api, supabase, type Member } from "@/lib/workspace-browser";
 import { isTeamEmail, profileFields, teamRoleLabel, teamRoles, type MemberProfile } from "@/lib/team-profile";
 import { MemberApprovalLinks, MemberProjectLinks } from "./project-settings";
@@ -156,7 +157,7 @@ function CsvImporter({ companyId, members, finish }: { companyId: string; member
     {busy && <p role="status">{preview ? "Processando importação…" : "Validando arquivo e permissões…"}</p>}
     {preview && <>
       <dl className={styles.summary}><div><dt>Pessoas</dt><dd>{preview.result.rows}</dd></div><div><dt>Novos cadastros</dt><dd>{preview.result.newMembers}</dd></div><div><dt>Já cadastrados</dt><dd>{preview.result.existingMembers}</dd></div><div><dt>Novos Administradores</dt><dd>{preview.result.newAdmins}</dd></div></dl>
-      <div className={`${styles.preview} ${styles.tableScroll}`}><table className={styles.table}><caption>Prévia dos dados do arquivo</caption><thead><tr><th>Nome</th><th>E-mail</th><th>Tipo informado</th></tr></thead><tbody>{preview.records.map((row) => <tr key={row.email}><td>{row.full_name}</td><td>{row.email}</td><td>{teamRoleLabel(row.role)}</td></tr>)}</tbody></table></div>
+      <ScrollableTable label="Prévia de importação de membros" className={styles.preview}><table className={styles.table}><caption>Prévia dos dados do arquivo</caption><thead><tr><th>Nome</th><th>E-mail</th><th>Tipo informado</th></tr></thead><tbody>{preview.records.map((row) => <tr key={row.email}><td>{row.full_name}</td><td>{row.email}</td><td>{teamRoleLabel(row.role)}</td></tr>)}</tbody></table></ScrollableTable>
       <p className="muted">Campos já preenchidos, tipos e acessos ativos/inativos não serão sobrescritos. {preview.result.typesPreserved > 0 && `${preview.result.typesPreserved} tipos diferentes serão preservados.`}</p>
       {preview.result.defaultedRoles > 0 && <p className={styles.error}>{preview.result.defaultedRoles} registros sem tipo serão cadastrados como Normal.</p>}
       {(preview.result.missingCpf > 0 || preview.result.ignoredDocuments > 0) && <p className="muted">{preview.result.missingCpf} registros sem CPF válido; {preview.result.ignoredDocuments} documentos incompatíveis ignorados. Nenhum dado ausente será inventado.</p>}
@@ -263,12 +264,12 @@ export default function TeamSettings({ companyId, ownerId, userId, members, busy
     </form>}
     <div className={styles.tools}><label>Pesquisar membros<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome, e-mail ou tipo" /></label><label>Situação<select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label><button type="button" disabled={pending} onClick={() => { void refresh().catch(() => setNotice({ message: "Não foi possível atualizar a equipe.", error: true })); }}>Atualizar</button></div>
     {notice && <p className={notice.error ? styles.error : styles.notice} role={notice.error ? "alert" : "status"}>{notice.message}</p>}
-    <div className={styles.tableScroll}><table className={styles.table}><caption>{visible.length} membros na seleção</caption><thead><tr><th>Nome / e-mail</th><th>Tipo de usuário</th><th>Departamento / cargo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>{visible.map((member) => <tr key={member.id}>
+    <ScrollableTable label="Membros de equipe"><table className={styles.table}><caption>{visible.length} membros na seleção</caption><thead><tr><th>Nome / e-mail</th><th>Tipo de usuário</th><th>Departamento / cargo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>{visible.map((member) => <tr key={member.id}>
       <td><strong>{profiles.get(member.id)?.full_name || "Nome não informado"}</strong><small>{member.email}</small>{member.user_id === ownerId && <small>Proprietário da empresa</small>}</td>
       <td>{teamRoleLabel(member.role)}</td><td>{departments.get(member.department_id || "") || "—"}<small>{jobs.get(member.job_title_id || "") || profiles.get(member.id)?.job_label || "—"}</small></td>
       <td><span className={`${styles.tag} ${!member.active ? styles.mutedTag : ""}`}>{member.active ? "Ativo" : "Inativo"}</span>{member.active && !member.user_id && <small>Primeiro acesso pendente</small>}</td>
       <td><div className={styles.tools}><button type="button" disabled={pending} onClick={() => setEditingId(member.id)}>Editar</button><button type="button" disabled={pending || member.user_id === ownerId || member.user_id === userId} onClick={() => void toggle(member)}>{member.active ? "Desativar" : "Reativar"}</button></div></td>
-    </tr>)}</tbody></table></div>
+    </tr>)}</tbody></table></ScrollableTable>
     {!visible.length && <p className="muted">Nenhum membro encontrado.</p>}
     <CsvImporter companyId={companyId} members={linkMembers} finish={refresh} />
     {editing && <ProfileEditor key={editing.id} companyId={companyId} member={editing} profile={profiles.get(editing.id)} departments={directory.departments} jobs={directory.jobs} ownerId={ownerId} userId={userId} members={linkMembers} close={() => setEditingId(null)} saved={refresh} />}

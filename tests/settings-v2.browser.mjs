@@ -430,6 +430,48 @@ try {
   const clickText = (selector, text) => evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find((node) => node.textContent.trim() === ${JSON.stringify(text)} && !node.disabled)?.click()`);
   const fill = (css, value) => evaluate(`(${((selector, content) => { const node = document.querySelector(selector); const prototype = node.tagName === "SELECT" ? HTMLSelectElement.prototype : node.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(prototype, "value").set.call(node, content); node.dispatchEvent(new Event(node.tagName === "SELECT" ? "change" : "input", { bubbles: true })); }).toString()})(${JSON.stringify(css)},${JSON.stringify(value)})`);
   const fillLabel = (text, value, scope = "document") => evaluate(`(${((labelText, content, root) => { const label = Array.from(root.querySelectorAll("label")).find((node) => node.textContent.trim().startsWith(labelText)); const node = label.querySelector("input,select,textarea"); const prototype = node.tagName === "SELECT" ? HTMLSelectElement.prototype : node.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(prototype, "value").set.call(node, content); node.dispatchEvent(new Event(node.tagName === "SELECT" ? "change" : "input", { bubbles: true })); }).toString()})(${JSON.stringify(text)},${JSON.stringify(value)},${scope})`);
+  const assertTableScroll = async (label, column = 1) => {
+    const slider = `input[aria-label="Rolagem horizontal: ${label}"]`;
+    const region = `div[data-horizontal-viewport][aria-label="${label}"]`;
+    await waitFor(() => present(slider), `controle horizontal de ${label}`);
+    const sliderQuery = `document.querySelector(${JSON.stringify(slider)})`;
+    const viewQuery = `document.querySelector(${JSON.stringify(region)})`;
+    const initial = await evaluate(`({above: ${sliderQuery}.getBoundingClientRect().bottom <= ${viewQuery}.getBoundingClientRect().top,
+      max: Number(${sliderQuery}.max)})`);
+    assert.ok(initial.above && initial.max > 0, "A rolagem deve estar no topo e controlar um trecho real.");
+    await fill(slider, String(initial.max));
+    await waitFor(() => evaluate(`${viewQuery}.scrollLeft >= ${initial.max} - 1`), "controle superior move a tabela");
+    const measure = await evaluate(`(${((view, n) => {
+      const cell = view.querySelector(`tbody tr > :nth-child(${n})`);
+      const rect = cell.getBoundingClientRect();
+      const viewRect = view.getBoundingClientRect();
+      const actions = [...cell.parentElement.lastElementChild.querySelectorAll("button")].map((button) => {
+        const area = button.getBoundingClientRect();
+        return { left: Math.round(area.left), right: Math.round(area.right) };
+      });
+      return { visible: rect.left >= view.getBoundingClientRect().left - 1 && rect.right < view.getBoundingClientRect().right,
+        fixed: getComputedStyle(cell).position === "sticky",
+        actionsVisible: actions.length > 0 && actions.every((area) => area.left >= rect.right - 1 && area.right <= viewRect.right + 2),
+        geometry: { nameRight: Math.round(rect.right), viewport: [Math.round(viewRect.left), Math.round(viewRect.right)], actions } };
+    }).toString()})(${viewQuery}, ${column})`);
+    assert.ok(measure.visible && measure.fixed && measure.actionsVisible,
+      `A identificação da linha continua visível ao rolar até as ações: ${JSON.stringify(measure)}`);
+    await evaluate(`${viewQuery}.scrollLeft = 0`);
+    await waitFor(() => evaluate(`Number(${sliderQuery}.value) === 0`), "a rolagem da tabela também atualiza o controle");
+  };
+  const assertActionBoxes = async (scope, names) => {
+    await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    const styles = await evaluate(`(${((selector, labels) => labels.map((name) => {
+      const button = [...document.querySelectorAll(selector)].find((node) => node.textContent.trim() === name);
+      const css = getComputedStyle(button);
+      return { hover: button.matches(":hover"), border: parseFloat(css.borderTopWidth), color: css.color, background: css.backgroundColor };
+    })).toString()})(${JSON.stringify(scope)},${JSON.stringify(names)})`);
+    for (const item of styles) {
+      assert.equal(item.hover, false);
+      assert.ok(item.border >= 1 && /^rgb\(/.test(item.background) && item.color !== item.background, "Ação deve ter caixa e texto visíveis sem hover.");
+    }
+    assert.notEqual(styles[0].background, styles[1].background, "A ação principal tem destaque sobre a secundária.");
+  };
   const navigate = async (section) => { await cmd("Page.navigate", { url: origin + (section ? `/configuracoes?secao=${section}` : "/configuracoes") }); await waitFor(() => present('nav[aria-label="Seções de configurações"]'), `seção ${section || "meus-dados"}`); };
   const screenshot = async (name) => { const frame = await cmd("Page.captureScreenshot", { format: "png" }); await writeFile(join(artifacts, name), Buffer.from(frame.data, "base64")); };
   const selfForm = () => evaluate(`(${((fields) => {
@@ -449,6 +491,29 @@ try {
     const form = await selfForm();
     return form && personalFields.every(([key]) => form.profile[key] === (profile[key] || ""));
   }, label);
+  const assertSelfSaveStyle = async (disabled) => {
+    await cmd("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    const button = await evaluate(`(${(() => {
+      const control = document.querySelector('.settingsAccount button[type="submit"]');
+      const style = getComputedStyle(control);
+      return { disabled: control.disabled, hovered: control.matches(":hover"),
+        color: style.color, background: style.backgroundColor, opacity: Number(style.opacity) };
+    }).toString()})()`);
+    assert.equal(button.disabled, disabled);
+    assert.equal(button.hovered, false, "O contraste precisa funcionar sem passar o mouse.");
+    assert.equal(button.opacity, 1, "Não reduzir a legibilidade com opacidade.");
+    assert.match(button.background, /^rgb\(/, "O botão deve ter um fundo sólido no estado normal.");
+    const luminance = (color) => {
+      const [r, g, b] = color.match(/\d+/g).slice(0, 3).map((channel) => {
+        const v = Number(channel) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const shades = [luminance(button.color), luminance(button.background)].sort((a, b) => b - a);
+    assert.ok((shades[0] + 0.05) / (shades[1] + 0.05) >= 4.5, "Texto do botão deve estar legível sem hover.");
+    return button.background;
+  };
   const assertSelfIdentity = async (role) => {
     const form = await selfForm();
     assert.equal(form.email, user.email, "O e-mail de acesso deve continuar fixo.");
@@ -470,9 +535,11 @@ try {
     const beforeUnrelated = structuredClone(unrelated());
     const adminWrites = rpcCalls.filter((call) => call.name === "update_company_member_profile").length;
     await assertSelfIdentity(role);
+    const idleBackground = await assertSelfSaveStyle(true);
     for (const [key, fieldLabel] of personalFields) await fillLabel(fieldLabel, profile[key], "document.querySelector('.settingsAccount')");
     await fillLabel("Departamento", department, "document.querySelector('.settingsAccount')");
     await fillLabel("Cargo cadastrado", job, "document.querySelector('.settingsAccount')");
+    assert.notEqual(await assertSelfSaveStyle(false), idleBackground, "Os estados disponível e desabilitado precisam ser visualmente distintos.");
     const writesBefore = selfProfileWrites.length;
     if (failFirst) {
       failSelfProfileWrite = true;
@@ -604,6 +671,7 @@ try {
   await clickText("main button", "Cancelar cadastro");
   await evaluate("Array.from(document.querySelectorAll('tbody tr')).find((row) => row.textContent.includes('normal@example.test')).querySelector('button').click()");
   await waitFor(() => present("dialog[open]"), "modal de perfil");
+  await assertActionBoxes("dialog button", ["Fechar", "Salvar cadastro"]);
   assert.deepEqual(await evaluate("Array.from(Array.from(document.querySelector('dialog').querySelectorAll('label')).find((node) => node.textContent.startsWith('Tipo de usuário')).querySelector('select').options).map((option) => option.value)"), ["employee", "approver", "admin"]);
   assert.ok(await bodyIncludes("Dados bancários para reembolso"));
   assert.ok(await evaluate("Array.from(document.querySelector('dialog').querySelectorAll('input')).some((node) => node.value === 'CONTA-QA')"));
@@ -763,6 +831,7 @@ try {
   await navigate("membros-equipe");
   await waitFor(() => bodyIncludes("Pessoa fictícia Normal"), "equipe no celular");
   assert.ok(await evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "Tabela da equipe não amplia a página no celular.");
+  await assertTableScroll("Membros de equipe");
   await evaluate("Array.from(document.querySelectorAll('tbody tr')).find((row) => row.textContent.includes('normal@example.test')).querySelector('button').click()");
   await waitFor(() => present("dialog[open]"), "perfil no celular");
   assert.ok(await evaluate("document.querySelector('dialog').getBoundingClientRect().left >= 0 && document.querySelector('dialog').getBoundingClientRect().right <= innerWidth + 1"), "Modal de cadastro cabe na tela móvel.");
@@ -919,6 +988,7 @@ try {
   const history = 'section[aria-label="Histórico de comprovantes"]';
   const historyAmount = `${history} .moneyInput input`;
   await waitFor(() => present(historyAmount), "valor do histórico fictício");
+  await assertTableScroll("Histórico de comprovantes", 2);
   assert.equal(await evaluate(`document.querySelector(${JSON.stringify(historyAmount)}).value`), "13,00", "Valores existentes devem ser exibidos com vírgula decimal.");
   await evaluate("window.__qaClipboard = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.__qaClipboard.push(text); } } });");
   await fill(historyAmount, "");

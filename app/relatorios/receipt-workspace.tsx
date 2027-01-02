@@ -3,6 +3,7 @@
 import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Expense } from "@/lib/expenses";
 import Link from "next/link";
+import ScrollableTable from "@/app/scrollable-table";
 import { expenseReviewIssues, expenseReviewLabels, formatBrlInput, hasExpenseFields, isBrlCurrencyLabel, parsePositiveBrl } from "@/lib/report-validation";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { api, supabase } from "@/lib/workspace-browser";
@@ -601,7 +602,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
           <button type="button" className="primary" onClick={startHistoryReview} disabled={locked || !historyTarget || !historyChosen.length}>Revisar alocação{historyChosen.length > 0 ? ` (${historyChosen.length})` : ""}</button>
           <p className="muted">{historyLoading ? "Carregando relatórios…" : reportTargetsUnavailable ? "Não foi possível consultar os relatórios. Feche e abra o histórico para tentar novamente." : reportTargets.length ? "Marque uma ou mais despesas livres e escolha o relatório. Você poderá revisar os dados antes de confirmar." : "Você ainda não tem um relatório aberto nesta empresa para receber despesas."}</p>
         </div>}
-        {expenses.length > 0 ? <><div className="tableWrap"><table>
+        {expenses.length > 0 ? <><ScrollableTable label="Histórico de comprovantes" className="tableWrap" stickyColumn={2}><table>
           <thead><tr><th scope="col">Selecionar</th><th>Arquivo</th><th>Fornecedor</th><th>Data</th><th>Valor</th><th>Categoria</th><th>Descrição</th><th>Leitura</th><th>Ações</th></tr></thead>
           <tbody>{expenses.map((row) => {
             const issues = isLinked(row) ? [] : requiredReview(row);
@@ -620,7 +621,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
             <td><div className="rowActions"><button onClick={() => saveExpense(row)} disabled={locked}>Salvar</button><button className="delete" onClick={() => removeHistoryExpenses([row])} disabled={locked || isLinked(row)} aria-label={`Excluir ${row.sourceFile}`}>×</button></div></td>
           </tr>; })}</tbody>
           <tfoot><tr><td colSpan={4}>{expenses.length} despesa(s)</td><td>{money(total, "BRL")}</td><td colSpan={4} /></tr></tfoot>
-        </table></div><p className="hint"><span>?</span> Linhas vermelhas exigem conferência antes de alocar. Clique no nome do arquivo para abrir o comprovante original.</p></> : <div className="emptyHistory"><span>⌁</span><h3>Nenhum comprovante salvo</h3><p>Envie o primeiro lote acima para iniciar seu histórico.</p></div>}
+        </table></ScrollableTable><p className="hint"><span>?</span> Linhas vermelhas exigem conferência antes de alocar. Clique no nome do arquivo para abrir o comprovante original.</p></> : <div className="emptyHistory"><span>⌁</span><h3>Nenhum comprovante salvo</h3><p>Envie o primeiro lote acima para iniciar seu histórico.</p></div>}
       </section></div>}
       </div>
     </details>

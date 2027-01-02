@@ -16,6 +16,8 @@
     "app/layout.tsx",
     "app/page.tsx",
     "app/globals.css",
+    "app/scrollable-table.tsx",
+    "app/scrollable-table.module.css",
     "app/relatorios/page.tsx",
     "app/relatorios/reports-workspace.tsx",
     "app/relatorios/google-route-picker.tsx",

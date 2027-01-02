@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — botões de ação e rolagem nas tabelas
+
+- **2027-01-02 14:34 -03:00, Local/Windows, clone isolado, base remota `9591d4c`:** na seção Meus dados, a regra geral de botões deixou o fundo do botão primário transparente, mantendo o texto branco. O hover devolvia o fundo preenchido.
+- **Ajuste no clone:** estilo restrito ao botão de salvar em `app/configuracoes/settings.css`; o botão habilitado mantém o fundo azul, e o desabilitado tem fundo claro e texto escuro. Sem alteração de lógica de salvamento, banco ou Conta Azul.
+- **Demandas acrescentadas:** padrão visível para ações e controle horizontal no topo das dez variantes de tabela (equipe, prévia CSV, projetos, dois catálogos operacionais, quatro em políticas/trechos e histórico). A coluna de identificação é mantida visível enquanto houver rolagem.
+- **Verificação concluída:** lint, build 28/28 e Chromium com dados fictícios passaram. O teste mediu contraste sem hover, conferiu o modal de cadastro e verificou que nome/arquivo e os botões da última coluna ficam visíveis juntos, com a rolagem sincronizada nos dois sentidos. A rodada intermediária expôs dimensões inadequadas na tabela de equipe móvel; limitadas as colunas de identificação e ações, com a nova rodada aprovada.
+- **Próxima ação exata:** mediante autorização, publicar apenas o ajuste visual sobre a produção atual. A mudança de rolagem no arquivo do Histórico deve ser aplicada isoladamente caso a melhoria anterior de conferência obrigatória continue sem autorização. Sem mudanças no banco, Conta Azul ou relatórios reais.
+
 ## Checkpoint atual — confirmar pagamento pelo Conta Azul
 
 - **2027-01-01 23:16 -03:00, Local/Windows, clone isolado, base remota `5b75d0f`:** autorização para quatro status em produção e sincronização de quitação integral, sem criar títulos nem dar baixa. Inventário encontrou zero relatórios pagos, zero cancelados e zero tentativas de títulos. Produção anterior a preservar: `dpl_Hwgd9i9kgk7gcm7h1VoDj5D4we8k`.

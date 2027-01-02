@@ -140,6 +140,24 @@
 .settingsAccountFacts dt { color:var(--muted); font-size:12px; }
 .settingsAccountFacts dd { margin:4px 0 0; font-weight:800; }
 .settingsAccountChoices { border:0; padding:0; }
+.settingsAccount .actions > button.primary {
+  width:auto;
+  margin:0;
+  border-color:var(--settings-blue);
+  background:var(--settings-blue);
+  color:#fff;
+}
+.settingsAccount .actions > button.primary:hover:not(:disabled) {
+  border-color:var(--ink);
+  background:var(--ink);
+}
+.settingsAccount .actions > button.primary:disabled {
+  border-color:var(--settings-line);
+  background:#edf2f7;
+  color:var(--settings-muted);
+  opacity:1;
+  cursor:not-allowed;
+}
 .settingsContent :is(button,a,input,select):focus-visible,.settingsSidebar :is(a,button):focus-visible {
   outline:2px solid var(--settings-focus); outline-offset:2px;
 }

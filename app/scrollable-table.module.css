@@ -1,0 +1,41 @@
+.frame { min-width:0; max-width:100%; }
+.controls {
+  position:sticky;
+  top:var(--table-scroll-top, var(--inepad-header-height, 60px));
+  z-index:3;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:2px 12px;
+  padding:6px 10px;
+  margin-bottom:4px;
+  border:1px solid #b5c1cd;
+  border-radius:7px;
+  background:#f5f8fc;
+  color:#213651;
+  font-size:12px;
+  font-weight:700;
+}
+.controls input {
+  flex:1 1 100px;
+  min-width:0;
+  width:0;
+  max-width:100%;
+  min-height:26px;
+  padding:0;
+  margin:0;
+  accent-color:#174f84;
+}
+.viewport { min-width:0; max-width:100%; overflow-x:auto; }
+.viewport:focus-visible,.controls input:focus-visible { outline:2px solid #1277bc; outline-offset:2px; }
+.viewport[data-overflow="true"][data-sticky-col="1"] > table :is(thead,tbody) > tr > :first-child,
+.viewport[data-overflow="true"][data-sticky-col="2"] > table :is(thead,tbody) > tr > :nth-child(2) {
+  position:sticky;
+  inset-inline-start:0;
+  z-index:1;
+  background:#fff;
+  box-shadow:1px 0 0 #aebaca;
+}
+.viewport[data-overflow="true"][data-sticky-col="1"] > table thead > tr > :first-child,
+.viewport[data-overflow="true"][data-sticky-col="2"] > table thead > tr > :nth-child(2) { background:#eff5fa; }
+.viewport[data-overflow="true"][data-sticky-col="2"] > table tbody > tr[data-review-required="true"] > :nth-child(2) { background:#fff0ef; }

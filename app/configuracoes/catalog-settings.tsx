@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import ScrollableTable from "@/app/scrollable-table";
 import { supabase } from "@/lib/workspace-browser";
 import styles from "./policy-settings.module.css";
 
@@ -105,7 +106,7 @@ export function ExpenseCatalogSettings({ companyId, kind }: { companyId: string;
       {entries === null && !message && <p className="muted">Carregando cadastro…</p>}
       {entries !== null && <>
         <label className={styles.search}>Pesquisar<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={payment ? "Buscar forma de pagamento" : "Buscar tipo de despesa"} /></label>
-        <div className={styles.scroll}>
+        <ScrollableTable label={payment ? "Formas de pagamento" : "Tipos de despesa"} className={styles.scroll}>
           <table className={styles.table}>
             <thead><tr><th scope="col">Nome</th>{payment && <><th scope="col">Reembolsável</th><th scope="col">Exclusiva por relatório</th></>}<th scope="col">Situação</th><th scope="col">Gerenciar</th></tr></thead>
             <tbody>{visible?.map((entry) => <tr key={entry.id}>
@@ -118,7 +119,7 @@ export function ExpenseCatalogSettings({ companyId, kind }: { companyId: string;
               </div></td>
             </tr>)}</tbody>
           </table>
-        </div>
+        </ScrollableTable>
         {visible?.length === 0 && <p className="muted">Nenhum registro encontrado.</p>}
       </>}
     </section>
