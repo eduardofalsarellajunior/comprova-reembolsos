@@ -2,7 +2,9 @@
 
 **Disponível em produção (02/01/2027):** 19 nomes revisados correspondem ao cadastro do Conta Azul. Novas tentativas exigem um único fornecedor ativo com nome exato e identidade confirmada. Se faltar correspondência, o lançamento fica pendente e o aviso aparece em Relatórios para o solicitante e a Controller designada; a Controller ainda precisa vincular seu login. Não há envio de e-mail configurado para esse aviso.
 
-**Preparado, ainda não publicado:** Tela Inicial após o login, com aprovações que dependem do usuário, atalhos de conferência e resumo dos quatro status dos próprios relatórios. “Meus dados” tem destino explícito, inclusive partindo de Membros de equipe. Validados com dados fictícios.
+**Disponível em produção (02/01/2027):** Tela Inicial após o login, com aprovações que dependem do usuário, atalhos de conferência e resumo dos quatro status dos próprios relatórios. “Meus dados” tem destino explícito, inclusive partindo de Membros de equipe. Navegação validada com dados fictícios e rotas verificadas no domínio oficial.
+
+**Reprocessamento pontual concluído (02/01/2027):** o relatório explicitamente autorizado foi confirmado pelo Conta Azul como uma única parcela em aberto, sem baixa. O acesso operacional temporário foi desarmado e não existe na implantação final.
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 

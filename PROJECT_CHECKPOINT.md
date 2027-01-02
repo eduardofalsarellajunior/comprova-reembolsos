@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — publicar Tela Inicial e reprocessar só o relatório autorizado
+
+- **2027-01-02 15:31 -03:00, Local/Windows, clone isolado, `7d32546` confirmado na continuidade:** usuário informou que conferiu a ausência no ERP e autorizou o reprocessamento exclusivo, sem duplicar ou dar baixa, e a produção da Tela Inicial e do link pessoal.
+- **Pré-condições verificadas em leitura:** há exatamente um item elegível para o relatório aprovado, sem tentativa, fornecedor revisado e conexão produção ativa. Nenhum item da fila genérica será acionado. O processador já investiga o ERP antes de criar, reserva uma tentativa durável e, após resposta incerta, só reconcilia.
+- **Executado às 15:34–15:35 -03:00:** build, teste HTTP e Chromium fictício passaram. A interface e uma rota temporária protegida foram publicadas e verificadas no domínio. Uma única chamada autorizada pelo operador, com alvo fechado por empresa e relatório, recebeu `confirmed`. Releitura encontrou exatamente uma tentativa confirmada, identificador da parcela, competência no primeiro dia do mês de envio, sem quitação ou baixa. O processador confirmou um título em aberto com saldo integral e vencimento preservado. Nenhum outro item da fila foi acionado; sem mudança de schema, agenda ou regras financeiras.
+- **Entrega confirmada às 15:36 -03:00:** deployment final `dpl_9Pe3eMW2phzMCukNFKAVoC4a6yoV` READY no domínio oficial, 114 fontes conferidas, raiz redirecionando para Tela Inicial; Tela Inicial, Aprovações e Meus dados HTTP 200. A rota operacional foi removida (HTTP 404), a configuração foi desarmada e o processo local com a credencial efêmera encerrou. Sem código ou segredo temporário no repositório.
+- **Próxima ação exata:** nenhuma ação financeira pendente. Se houver pedido de conferência, consultar somente o título existente pelo número do relatório; não repetir o reprocessamento nem dar baixa.
+
 ## Checkpoint atual — Tela Inicial, link pessoal e reprocessamento solicitado
 
 - **2027-01-02 15:16 -03:00, Local/Windows, clone isolado, base `8caa113` confirmada no GitHub:** usuário solicitou corrigir o destino de Meus dados, criar uma Tela Inicial para todos os perfis e reprocessar exclusivamente Amenco.
