@@ -102,6 +102,7 @@ function filteredRows(table, params) {
 }
 function simulateRpc(name, args) {
   rpcCalls.push({ name, args });
+  if (name === "save_report_draft") return args.p_report_id ?? crypto.randomUUID();
   if (name === "update_unlinked_expense") {
     const row = rest.expenses.find(({ id }) => id === args.p_expense_id);
     assert.ok(row && !rest.report_expenses.some((link) => link.expense_id === row.id));
@@ -376,7 +377,7 @@ const installProviderMock = (port) => {
 };
 const preload = Buffer.from(`(${installProviderMock.toString()})(${mockPort});`).toString("base64");
 const next = spawn(process.execPath, ["--import", `data:text/javascript;base64,${preload}`, join(qaRoot, "node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(appPort)], {
-  cwd: qaRoot, env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${mockPort}`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "offline-test-publishable", GEOAPIFY_API_KEY: "offline-geoapify-fixture", GOOGLE_MAPS_ROUTES_API_KEY: "", OPENAI_API_KEY: "offline-receipt-fixture", VEXPENSES_API_TOKEN: "", CONTA_AZUL_CLIENT_ID: "", SUPABASE_SERVICE_ROLE_KEY: "", INTEGRATION_ENCRYPTION_KEY: "" },
+  cwd: qaRoot, env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${mockPort}`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "offline-test-publishable", GEOAPIFY_API_KEY: "offline-geoapify-fixture", GOOGLE_MAPS_ROUTES_API_KEY: "", OPENAI_API_KEY: "offline-receipt-fixture", VEXPENSES_API_TOKEN: "", CONTA_AZUL_CLIENT_ID: "", SUPABASE_SERVICE_ROLE_KEY: "offline-service-fixture", INTEGRATION_ENCRYPTION_KEY: "" },
   stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
 });
 let appLog = "";
@@ -775,6 +776,13 @@ try {
   const reportId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
   const paymentId = "12121212-1212-4121-8121-121212121212";
   const splitProjectId = "34343434-3434-4434-8434-343434343434";
+  const primaryCenterId = "01010101-0101-4101-8101-010101010101";
+  const splitCenterId = "02020202-0202-4202-8202-020202020202";
+  const externalCompanyId = "qa-synthetic-erp";
+  rest.conta_azul_company_connections = [{ company_id: companyId, external_company_id: externalCompanyId, status: "connected",
+    catalog: { projects: [{ id: primaryCenterId, nome: "Centro fictício 1" }, { id: splitCenterId, nome: "Centro fictício 2" }] } }];
+  rest.conta_azul_company_mappings = [{ company_id: companyId, external_company_id: externalCompanyId,
+    projects: { [projectId]: primaryCenterId, [splitProjectId]: splitCenterId } }];
   const receipt = { id: receiptId, user_id: userId, file_name: "comprovante-ficticio.jpg", storage_path: `${userId}/comprovante-ficticio.jpg` };
   rest.receipts.push(receipt);
   rest.expenses.push({ id: expenseId, receipt_id: receiptId, user_id: userId, supplier: "Fornecedor fictício QA", expense_date: "2026-11-17", amount: 13, currency: "BRL", category: "Categoria fictícia", description: "Despesa fictícia do histórico", notes: "", confidence: "alta", entry_source: "ocr", created_at: "2026-11-17T12:00:00Z", receipts: receipt });
@@ -794,6 +802,8 @@ try {
   await evaluate("Array.from(document.querySelectorAll('.reportProjectOptions label')).find((label) => label.textContent.trim() === 'Projeto fictício ativo').querySelector('input').click()");
   await evaluate("Array.from(document.querySelectorAll('.reportProjectOptions label')).find((label) => label.textContent.trim() === 'Segundo projeto fictício').querySelector('input').click()");
   await waitFor(async () => (await evaluate("Array.from(document.querySelectorAll('.reportAllocationRow input')).map((input) => input.value).join('|')")) === "50,00|50,00", "sugestão igual para dois projetos");
+  const readCenters = () => evaluate("Array.from(document.querySelectorAll('.reportAllocationRow select')).map((select) => select.value).join('|')");
+  await waitFor(async () => (await readCenters()) === `${primaryCenterId}|${splitCenterId}`, "centro padrão de cada projeto do rateio");
   assert.equal(await evaluate("document.querySelector('.allocationTotal').textContent.includes('100,00%')"), true);
   assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Criar relatório').disabled"), false, "Rateio 50/50 válido deve liberar a criação.");
   await fill(".reportAllocationRow:nth-child(2) input", "30,00");
@@ -803,6 +813,20 @@ try {
   await fill(".reportAllocationRow:nth-child(2) input", "40,00");
   assert.equal(await evaluate("document.querySelector('.allocationTotal').textContent.includes('100,00%')"), true);
   assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Criar relatório').disabled"), false, "O usuário pode editar o rateio quando a soma continua em 100%.");
+  assert.equal(await readCenters(), `${primaryCenterId}|${splitCenterId}`, "Editar percentuais não remove os centros automáticos.");
+  const reportHeaders = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const createWithDefaults = await fetch(`${origin}/api/reports`, { method: "POST", headers: reportHeaders,
+    body: JSON.stringify({ companyId, name: "Rateio fictício via API", paymentMethodId: paymentId,
+      projects: [{ projectId, percentage: 60 }, { projectId: splitProjectId, percentage: 40 }] }) });
+  assert.equal(createWithDefaults.status, 201, await createWithDefaults.text());
+  const savedRates = rpcCalls.findLast((call) => call.name === "save_report_draft").args.p_allocations;
+  assert.deepEqual(savedRates.map((item) => [item.projectId, item.percentage, item.costCenterId]),
+    [[projectId, 60, primaryCenterId], [splitProjectId, 40, splitCenterId]]);
+  const updateWithDefaults = await fetch(`${origin}/api/reports/${reportId}`, { method: "PATCH", headers: reportHeaders, body: "{}" });
+  assert.equal(updateWithDefaults.status, 200, await updateWithDefaults.text());
+  const savedDraft = rpcCalls.findLast((call) => call.name === "save_report_draft");
+  assert.equal(savedDraft.args.p_report_id, reportId);
+  assert.equal(savedDraft.args.p_allocations[0].costCenterId, primaryCenterId);
   assert.equal(await bodyIncludes("Início do período"), false);
   assert.equal(await bodyIncludes("Fim do período"), false);
   assert.equal(await evaluate(`document.querySelector('a.reportListItem')?.getAttribute('href')`), `/relatorios/${reportId}`, "O cartão deve apontar para a tela própria do relatório.");

@@ -75,6 +75,8 @@
     "docs/CONFIGURACOES-V2.md",
     "docs/CONTA-AZUL-PILOTO.md",
     "lib/report-validation.ts",
+    "lib/report-cost-centers.ts",
+    "lib/report-cost-centers-server.ts",
     "lib/mileage-route.ts",
     "lib/geoapify-maps.ts",
     "lib/conta-azul.ts",

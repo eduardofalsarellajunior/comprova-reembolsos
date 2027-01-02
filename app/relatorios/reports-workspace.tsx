@@ -11,6 +11,7 @@ import GeoapifyRoutePicker, { GeoapifyAddressField } from "./geoapify-route-pick
 import BrlInput from "./brl-input";
 import { MAX_MILEAGE_STOPS, type MapPoint, type RoutePoint } from "@/lib/mileage-route";
 import { GEOAPIFY_MAP_ENDPOINT, type GeoapifyRoute } from "@/lib/geoapify-maps";
+import { fillProjectCostCenters, type ReportCostCenterCatalog } from "@/lib/report-cost-centers";
 
 type Report = {
   id: string; company_id: string; owner_id: string; name: string; description: string; notes: string;
@@ -32,7 +33,6 @@ type Expense = {
   expense_mileage_details?: { origin: string; destination: string; intermediate_stops: string[] } | null;
 };
 type ProjectAllocationForm = { projectId: string; percentage: string; costCenterId?: string };
-type ContaAzulCenters = { connected: boolean; centers: { id: string; name: string }[] };
 type Form = { name: string; description: string; notes: string; projectAllocations: ProjectAllocationForm[]; paymentMethodId: string };
 type MileagePolicy = { id: string; is_default: boolean; rate_per_km: number | string | null; max_km: number | string | null; requires_manual_receipt: boolean | null; active: boolean };
 type MileageLink = { member_id: string; policy_id: string };
@@ -68,7 +68,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [projects, setProjects] = useState<CatalogItem[]>([]);
-  const [costCatalog, setCostCatalog] = useState<{ companyId: string; data?: ContaAzulCenters; error?: boolean }>();
+  const [costCatalog, setCostCatalog] = useState<{ companyId: string; data?: ReportCostCenterCatalog; error?: boolean }>();
   const [methods, setMethods] = useState<CatalogItem[]>([]);
   const [expenseCategories, setExpenseCategories] = useState<CatalogItem[]>([]);
   const [mileagePolicies, setMileagePolicies] = useState<MileagePolicy[]>([]);
@@ -96,9 +96,11 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const company = companies.find((entry) => entry.company.id === companyId)?.company;
   const currentCostCatalog = costCatalog?.companyId === companyId ? costCatalog : undefined;
   const costCenters = currentCostCatalog?.data?.centers ?? [];
+  const centerDefaults = currentCostCatalog?.data?.defaults ?? [];
   const activeReport = reports.find((report) => report.id === reportId && report.company_id === companyId);
   const savedForm = activeReport ? formFromReport(activeReport) : emptyForm;
   const editForm = editOverride?.reportId === activeReport?.id ? editOverride?.form || savedForm : savedForm;
+  const pendingCenterDefaults = savedForm.projectAllocations.some((item) => !item.costCenterId && centerDefaults.some((entry) => entry.projectId === item.projectId));
   const visibleReports = useMemo(() => reports.filter((report) => report.company_id === companyId && (statusFilter === "all" || report.status === statusFilter) && report.name.toLowerCase().includes(search.toLowerCase())), [reports, companyId, statusFilter, search]);
   const linkedIds = new Set(reports.flatMap((report) => report.report_expenses || []).map((item) => item.expense_id));
   const available = expenses.filter((expense) => expense.user_id === userId && !linkedIds.has(expense.id) && hasExpenseFields(expense) && expenseCategories.some((entry) => entry.name === expense.category));
@@ -128,7 +130,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   useEffect(() => {
     if (!companyId) return;
     const controller = new AbortController();
-    void api<ContaAzulCenters>(`/api/reports/conta-azul-cost-centers?companyId=${encodeURIComponent(companyId)}`, { signal: controller.signal })
+    void api<ReportCostCenterCatalog>(`/api/reports/conta-azul-cost-centers?companyId=${encodeURIComponent(companyId)}`, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setCostCatalog({ companyId, data }); })
       .catch(() => { if (!controller.signal.aborted) setCostCatalog({ companyId, error: true }); });
     return () => controller.abort();
@@ -265,7 +267,15 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   async function submitReport() {
     if (!activeReport || !editable || isDirty || !allExpensesValid || !validForm(editForm)) return;
     if (!window.confirm("Enviar este relatório para aprovação? Ele ficará bloqueado para edição até ser rejeitado ou aprovado.")) return;
-    await run(async () => { await api(`/api/reports/${activeReport.id}/submit`, { method: "POST" }); await refreshData(companyId); setNotice("Relatório enviado para aprovação."); });
+    await run(async () => {
+      if (pendingCenterDefaults) {
+        // Ask the server to fill the saved allocation, not a stale form snapshot.
+        await api(`/api/reports/${activeReport.id}`, { method: "PATCH", body: "{}" });
+      }
+      await api(`/api/reports/${activeReport.id}/submit`, { method: "POST" });
+      await refreshData(companyId);
+      setNotice("Relatório enviado para aprovação.");
+    });
   }
   async function markPaid() {
     if (!activeReport || !window.confirm("Confirmar que o pagamento foi feito? Esta ação apenas registra o status; não transfere dinheiro.")) return;
@@ -423,19 +433,22 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       <fieldset className="wideField reportProjectField" disabled={disabled}>
         <legend>Projetos</legend>
         <p className="muted">Selecione um ou mais projetos. Ao alterar a seleção, o sistema sugere uma divisão igual.</p>
-        {currentCostCatalog?.data?.connected && <p className="muted">Para reembolso, indique um centro de custo da Conta Azul para cada projeto. A escolha vale apenas para este relatório.</p>}
+        {currentCostCatalog?.data?.connected && <p className="muted">O centro de custo aprovado aparece automaticamente para cada projeto, inclusive em rateios. Se não houver um vínculo ativo, selecione o centro correspondente.</p>}
         {currentCostCatalog?.error && <p className="muted" role="status">Centros de custo indisponíveis. Recarregue a página antes de enviar um relatório de reembolso.</p>}
         <div className="reportProjectOptions">{projects.map((project) => {
           const checked = form.projectAllocations.some((item) => item.projectId === project.id);
           return <label key={project.id}><input type="checkbox" checked={checked} onChange={(event) => setForm(toggleProject(form, project.id, event.target.checked))} />{project.name}</label>;
         })}</div>
-        {!!form.projectAllocations.length && <div className="reportAllocationList">{form.projectAllocations.map((allocation) => <div className="reportAllocationRow" key={allocation.projectId}>
+        {!!form.projectAllocations.length && <div className="reportAllocationList">{fillProjectCostCenters(form.projectAllocations, centerDefaults).map((allocation) => {
+          const defaultId = centerDefaults.find((entry) => entry.projectId === allocation.projectId)?.costCenterId;
+          const automatic = !!defaultId && defaultId === allocation.costCenterId;
+          return <div className="reportAllocationRow" key={allocation.projectId}>
           <span>{allocationName(allocation.projectId)}</span>
           <label><span className="srOnly">Percentual de {allocationName(allocation.projectId)}</span><input inputMode="decimal" value={allocation.percentage} onChange={(event) => setForm(changeProjectPercentage(form, allocation.projectId, event.target.value))} onBlur={(event) => { const parsed = parseAllocationPercentage(event.target.value); if (parsed !== null) setForm(changeProjectPercentage(form, allocation.projectId, formatPercentageInput(parsed))); }} aria-invalid={parseAllocationPercentage(allocation.percentage) === null} /><b>%</b></label>
           {!projects.some((item) => item.id === allocation.projectId) && !disabled && <button type="button" onClick={() => setForm(toggleProject(form, allocation.projectId, false))}>Remover</button>}
           {(currentCostCatalog?.data?.connected || allocation.costCenterId) && <label className="reportCostCenter">
             <span>Centro de custo · {allocationName(allocation.projectId)}</span>
-            <select value={allocation.costCenterId ?? ""} onChange={(event) => {
+            <select value={allocation.costCenterId ?? ""} disabled={automatic} onChange={(event) => {
               const costCenterId = event.target.value || undefined;
               setForm({ ...form, projectAllocations: form.projectAllocations.map((item) =>
                 item.projectId === allocation.projectId ? { ...item, costCenterId } : item) });
@@ -445,8 +458,9 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
                 <option value={allocation.costCenterId} disabled>Centro anterior indisponível</option>}
               {costCenters.map((center) => <option key={center.id} value={center.id}>{center.name}</option>)}
             </select>
+            {automatic && <small>Preenchido pelo vínculo do projeto</small>}
           </label>}
-        </div>)}</div>}
+        </div>; })}</div>}
         <p className={Math.abs(total - 100) < 0.001 ? "allocationTotal allocationTotalValid" : "allocationTotal allocationTotalInvalid"}>Total: {formatPercentageInput(total)}% {Math.abs(total - 100) < 0.001 ? "— divisão válida" : "— deve somar 100,00%"}</p>
       </fieldset>
       <label className="wideField">Observações<textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} disabled={disabled} placeholder="Informações úteis para quem vai aprovar" /></label>
@@ -471,7 +485,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
             {!detailsEditing ? <div className="reportDetailsSummary">
               <div><span>Descrição</span><strong>{activeReport.description || "Sem descrição"}</strong></div>
               <div><span>Forma de pagamento</span><strong>{activeReport.payment_methods?.name || "Não informada"}</strong></div>
-              <div><span>Projetos</span><strong>{editForm.projectAllocations.map((item) => {
+              <div><span>Projetos</span><strong>{(editable ? fillProjectCostCenters(editForm.projectAllocations, centerDefaults) : editForm.projectAllocations).map((item) => {
                 const center = costCenters.find((entry) => entry.id === item.costCenterId)?.name;
                 return `${allocationName(item.projectId)} (${item.percentage}%)${center ? " — " + center : ""}`;
               }).join(" · ") || "Não informados"}</strong></div>

@@ -1,5 +1,12 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — centro de custo automático por projeto
+
+- **2027-01-01 21:31 -03:00, Local/Windows, clone isolado, `codex/continuity`, base `e16184d`:** usuário aprovou os 28 pares e indicou Prospecções → Comercial. Conferidos os 29 pares no catálogo de centros ativos de 29/12, com zero vínculos previamente gravados e sem conflitos. Catálogo ainda não atualizado; solicitada nova consulta em Configurações → Integrações → Conta Azul.
+- **Implementado no clone:** catálogo traz apenas vínculos ativos da empresa; tela e rotas de edição/criação completam cada projeto do rateio, sem trocar um centro já escolhido nem alterar percentuais. A revisão visual de conferência anterior é independente desta entrega.
+- **Validado:** três testes direcionados, lint, build 28/28 e Chromium local, com percentuais 50/50 sugeridos e edição para 60/40 mantendo centros distintos. Mock de banco recebeu os centros corretos ao criar o rateio e ao preencher um relatório aberto. Nenhuma escrita no banco, nenhuma aprovação/título/baixa, nenhum deploy em produção. A sessão do navegador não pôde ser aberta para atualizar a consulta.
+- **Próxima ação exata:** após `Consultar cadastros`, verificar atualização do catálogo da conexão correta e a correspondência única de cada projeto às 29 linhas aprovadas no de-para (artefato local fora do Git; não versionar dados pessoais). Só então gravar os vínculos aprovados, sem alterar conta pagadora, categoria ou fornecedores, e publicar exclusivamente a mudança nos componentes/rotas de relatórios sobre a base do deployment `dpl_Dv2M6k5axqe76do64QDXUmvHixkK`. Preservar o deployment para reversão e não testar com aprovação real.
+
 ## Checkpoint atual — identificar despesas com conferência obrigatória
 
 - **2027-01-01 21:13 -03:00, Local/Windows, base `002ffc3`:** usuário pediu destaque vermelho, sinal de interrogação e aviso de conferência. A captura mencionada não estava anexada; não foi diagnosticado o erro específico. A revisão remota corresponde à base, e produção não foi alterada.

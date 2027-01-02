@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase, getBearerToken } from "@/lib/server-auth";
 import { isReportDate, isWorkspaceId, normalizeProjectAllocations, REPORT_CURRENCY } from "@/lib/report-validation";
+import { fillReportCenterDefaults } from "@/lib/report-cost-centers-server";
 
 export const runtime = "nodejs";
 
@@ -57,6 +58,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
   const allocations = normalizeProjectAllocations(rawAllocations);
   if (!allocations) return NextResponse.json({ error: "Selecione os projetos e distribua exatamente 100%." }, { status: 400 });
+  const { data: member } = await supabase.from("company_members").select("id")
+    .eq("company_id", current.company_id).eq("user_id", user.id).eq("active", true).maybeSingle();
+  if (!member) return NextResponse.json({ error: "O relatório não está disponível para sua empresa." }, { status: 403 });
+  const routed = await fillReportCenterDefaults(current.company_id, allocations).catch(() => null);
+  if (!routed) return NextResponse.json({ error: "Não foi possível consultar os centros de custo. Tente novamente." }, { status: 503 });
 
   const { data, error } = await supabase.rpc("save_report_draft", {
     p_report_id: id,
@@ -67,7 +73,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     p_period_end: end || null,
     p_notes: notes.trim(),
     p_payment_method_id: paymentMethodId,
-    p_allocations: allocations,
+    p_allocations: routed,
   });
   if (error?.code === "22023") return NextResponse.json({ error: error.message }, { status: 400 });
   if (error?.code === "55000") return NextResponse.json({ error: error.message }, { status: 409 });

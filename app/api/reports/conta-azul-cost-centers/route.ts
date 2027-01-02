@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { loadReportCostCenterCatalog } from "@/lib/report-cost-centers-server";
 import { createServerSupabase, getBearerToken } from "@/lib/server-auth";
 import { isWorkspaceId } from "@/lib/report-validation";
 
@@ -17,18 +17,9 @@ export async function GET(request: Request) {
   const { data: member, error: accessError } = await client.from("company_members").select("id")
     .eq("company_id", company).eq("user_id", auth.user.id).eq("active", true).maybeSingle();
   if (accessError || !member) return response({ error: "Empresa não disponível para este usuário." }, 403);
-  const admin = createAdminSupabase();
-  if (!admin) return response({ connected: false, centers: [] });
-  const { data, error } = await admin.from("conta_azul_company_connections").select("status,catalog")
-    .eq("company_id", company).maybeSingle();
-  if (error) return response({ error: "Centros de custo indisponíveis." }, 503);
-  const connected = data?.status === "connected";
-  // No supplier, other catalog buckets or authentication data are returned.
-  const items: unknown[] = connected && Array.isArray(data.catalog?.projects) ? data.catalog.projects : [];
-  const centers = items.flatMap((row) => {
-    if (!row || typeof row !== "object" || !("id" in row) || !("nome" in row) ||
-        !isWorkspaceId(row.id) || typeof row.nome !== "string" || !row.nome.trim()) return [];
-    return [{ id: row.id, name: row.nome.trim() }];
-  }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  return response({ connected, centers });
+  try {
+    return response(await loadReportCostCenterCatalog(company));
+  } catch {
+    return response({ error: "Centros de custo indisponíveis." }, 503);
+  }
 }
