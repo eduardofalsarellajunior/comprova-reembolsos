@@ -851,3 +851,8 @@ Histórico cronológico e cumulativo. Datas de referência em **America/Sao_Paul
 
 - Local/Windows, clone isolado, continuidade `2b8ed47`. Selos reutilizados na lista, no detalhe e na Tela Inicial: cinza para Em aberto, âmbar para Pendente de Aprovação, verde para Aprovado e azul para Pago. Rótulos sempre visíveis. Devolvido integra Em aberto; buscas, filtros e a ordem de atualização de cada grupo foram preservados.
 - Build Next 30/30, lint dos arquivos alterados, cinco testes Node de status/conciliação e regressão completa do Chrome fictício passaram. Navegador conferiu as quatro cores distintas e contraste do texto, ordenação, busca, filtros e detalhe. Nenhuma alteração no banco, ERP, estados dos relatórios ou produção.
+
+## 2027-01-02 15:48 -03:00 — publicar cores dos status e abertos primeiro
+
+- Local/Windows, continuidade `b633674` confirmada. Com autorização, pacote de produção substituiu quatro arquivos de interface e acrescentou o componente visual, mantendo o restante da versão ativa. Nenhuma chamada ao Conta Azul, alteração de agendamento, configuração financeira ou escrita no banco. Versão anterior disponível para reversão; sem push à `main`.
+- Deployment `dpl_4XxQRPmumhaYHmXkTV2do5Bu1EFP` READY, domínio oficial e os 115 arquivos conferidos por hash. Tela Inicial e Relatórios responderam HTTP 200; raiz apontando para a Tela Inicial. Sem erros de execução no recorte de dez minutos dessas telas. Os testes funcionais são os da revisão documentada acima, com dados fictícios; não foram utilizados relatórios reais para validar esta publicação.

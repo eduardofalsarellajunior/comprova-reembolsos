@@ -1,6 +1,6 @@
 # INEPAD Reembolso — estado do projeto
 
-**Preparado, não implantado:** selos diferentes para Em aberto, Pendente de Aprovação, Aprovado e Pago em Relatórios e na Tela Inicial. Listas pessoais priorizam os abertos, mantendo a ordem de atualização e respeitando os filtros. Validado localmente.
+**Disponível em produção (02/01/2027):** selos diferentes para Em aberto, Pendente de Aprovação, Aprovado e Pago em Relatórios e na Tela Inicial. Listas pessoais priorizam os abertos, mantendo a ordem de atualização e respeitando os filtros. Navegação testada localmente com dados fictícios e implantação verificada no domínio oficial. Nenhuma mudança no Conta Azul.
 
 **Disponível em produção (02/01/2027):** 19 nomes revisados correspondem ao cadastro do Conta Azul. Novas tentativas exigem um único fornecedor ativo com nome exato e identidade confirmada. Se faltar correspondência, o lançamento fica pendente e o aviso aparece em Relatórios para o solicitante e a Controller designada; a Controller ainda precisa vincular seu login. Não há envio de e-mail configurado para esse aviso.
 

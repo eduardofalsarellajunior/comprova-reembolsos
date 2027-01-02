@@ -4,7 +4,8 @@
 
 - **2027-01-02 15:45 -03:00, Local/Windows, clone isolado, continuidade `2b8ed47` confirmada:** selos de status com nome e cor nos cartões e no detalhe de Relatórios, e nos relatórios da Tela Inicial. Em aberto (incluindo devolvidos) vem primeiro, seguido dos demais; preservada a ordem de atualização dentro dos grupos e o filtro explícito do usuário.
 - **Verificado localmente:** build 30/30, lint dos arquivos editados, cinco testes de status/conciliação e fluxo completo no Chrome fictício. Conferidos fundos distintos, contraste do texto, ordem, busca, filtros Em aberto/Pago e selo do detalhe. Nenhuma mudança de banco, ERP, aprovação, integração ou implantação.
-- **Próxima ação exata:** manter o checkpoint e o código juntos em `codex/continuity`. Em caso de autorização de produção, publicar apenas os cinco arquivos de execução da interface (`app/globals.css`, `app/inicio/page.tsx`, `app/relatorios/reports-workspace.tsx`, `app/report-status-badge.tsx` e `lib/report-status.ts`) sobre a versão ativa e verificar as duas telas.
+- **Publicado e verificado às 15:48 -03:00:** `b633674` confirmado no GitHub. Sobre as 114 fontes da versão anterior `dpl_9Pe3eMW2phzMCukNFKAVoC4a6yoV`, foram substituídos quatro arquivos e acrescentado um componente de interface. Deployment `dpl_4XxQRPmumhaYHmXkTV2do5Bu1EFP` READY no domínio oficial, 115 fontes conferidas, HTTP 200 em Relatórios e Tela Inicial, sem erro no recorte consultado. Integração, agendamento, banco e dados financeiros inalterados.
+- **Próxima ação exata:** nenhuma operação pendente; somente conferir as telas no uso normal, sem acionar o Conta Azul.
 
 ## Checkpoint atual — publicar Tela Inicial e reprocessar só o relatório autorizado
 
