@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { loadMyCompanies, money, supabase } from "@/lib/workspace-browser";
-import { reportStatusLabel, reportStatusLabels, visibleReportStatus } from "@/lib/report-status";
+import { openReportsFirst, reportStatusLabels, visibleReportStatus } from "@/lib/report-status";
+import ReportStatusBadge from "../report-status-badge";
 import styles from "./dashboard.module.css";
 
 type Company = { id: string; name: string };
@@ -122,12 +123,12 @@ export default function DashboardPage() {
               </section>
               <section className="reportCard" aria-labelledby="dashboard-my-reports">
                 <div className={styles.sectionHeader}><h2 id="dashboard-my-reports">Meus relatórios</h2><Link className="settingsButton" href="/relatorios">Ver todos os relatórios</Link></div>
-                <dl className={styles.summary}>{Object.entries(reportStatusLabels).map(([key, label]) => <div key={key}>
-                  <dt><span className={`statusBadge status-${key}`}>{label}</span></dt>
+                <dl className={styles.summary}>{Object.keys(reportStatusLabels).map((key) => <div key={key}>
+                  <dt><ReportStatusBadge status={key} /></dt>
                   <dd>{current.reports.filter((report) => visibleReportStatus(report.status) === key).length}</dd>
                 </div>)}</dl>
-                {current.reports.length ? <><h3>Atualizados recentemente</h3><div className="reportList">
-                  {current.reports.slice(0, 8).map((report) => <ReportLink key={report.id} report={report} href={`/relatorios/${encodeURIComponent(report.id)}`} />)}
+                {current.reports.length ? <><h3>Relatórios recentes</h3><div className="reportList">
+                  {openReportsFirst(current.reports).slice(0, 8).map((report) => <ReportLink key={report.id} report={report} href={`/relatorios/${encodeURIComponent(report.id)}`} />)}
                 </div></> : <p>Você ainda não tem relatórios nesta empresa.</p>}
               </section>
             </>}
@@ -137,6 +138,7 @@ export default function DashboardPage() {
 
 function ReportLink({ report, href }: { report: Report; href: string }) {
   return <Link href={href} className="reportListItem"><span><strong>{report.name}</strong>
-    <small>{[report.report_code, reportStatusLabel(report.status), money(report.total_amount, report.currency)].filter(Boolean).join(" · ")}</small>
+    <ReportStatusBadge status={report.status} />
+    <small>{[report.report_code, money(report.total_amount, report.currency)].filter(Boolean).join(" · ")}</small>
   </span><b aria-hidden="true">›</b></Link>;
 }

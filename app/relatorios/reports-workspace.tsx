@@ -12,7 +12,8 @@ import BrlInput from "./brl-input";
 import { MAX_MILEAGE_STOPS, type MapPoint, type RoutePoint } from "@/lib/mileage-route";
 import { GEOAPIFY_MAP_ENDPOINT, type GeoapifyRoute } from "@/lib/geoapify-maps";
 import { fillProjectCostCenters, type ReportCostCenterCatalog } from "@/lib/report-cost-centers";
-import { reportStatusLabel, reportStatusLabels, visibleReportStatus } from "@/lib/report-status";
+import { openReportsFirst, reportStatusLabels, visibleReportStatus } from "@/lib/report-status";
+import ReportStatusBadge from "../report-status-badge";
 
 type Report = {
   id: string; company_id: string; owner_id: string; name: string; description: string; notes: string;
@@ -112,11 +113,11 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
   const savedForm = activeReport ? formFromReport(activeReport) : emptyForm;
   const editForm = editOverride?.reportId === activeReport?.id ? editOverride?.form || savedForm : savedForm;
   const pendingCenterDefaults = savedForm.projectAllocations.some((item) => !item.costCenterId && centerDefaults.some((entry) => entry.projectId === item.projectId));
-  const visibleReports = useMemo(() => reports.filter((report) => {
+  const visibleReports = useMemo(() => openReportsFirst(reports.filter((report) => {
     const status = visibleReportStatus(report.status);
     return report.company_id === companyId && status && (statusFilter === "all" || status === statusFilter)
       && report.name.toLowerCase().includes(search.toLowerCase());
-  }), [reports, companyId, statusFilter, search]);
+  })), [reports, companyId, statusFilter, search]);
   const linkedIds = new Set(reports.flatMap((report) => report.report_expenses || []).map((item) => item.expense_id));
   const available = expenses.filter((expense) => expense.user_id === userId && !linkedIds.has(expense.id) && hasExpenseFields(expense) && expenseCategories.some((entry) => entry.name === expense.category));
   const reportExpenses = (activeReport?.report_expenses || []).map((item) => expenses.find((expense) => expense.id === item.expense_id)).filter((item): item is Expense => Boolean(item));
@@ -515,7 +516,7 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       {!companies.length ? <section className="reportCard"><h2>Seu acesso ainda não está vinculado a uma empresa</h2><p className="muted">Seu login está pronto. Informe à equipe INEPAD o mesmo e-mail que você usou para entrar. Um administrador libera seu vínculo e define seus projetos e aprovadores.</p><p className="muted">Depois da liberação, atualize esta página.</p><Link href="/configuracoes?secao=dados-empresa" className="settingsButton">Configurar uma nova empresa</Link></section> : reportId ? <>
         {!activeReport ? <section className="reportCard"><h2>Relatório não encontrado</h2><p className="muted">O relatório não existe ou você não possui acesso a ele.</p><Link className="primary" href="/relatorios">Voltar para relatórios</Link></section> : <>
           <section className="reportCard reportDetail">
-            <div className="reportDetailHeader"><div><span className={`statusBadge status-${visibleReportStatus(activeReport.status)}`}>{reportStatusLabel(activeReport.status)}</span><h2>{activeReport.name}</h2>{activeReport.report_code && <p>{activeReport.report_code}</p>}<p>{reportExpenses.length} despesa(s) · Total <strong>{money(activeReport.total_amount, activeReport.currency)}</strong></p></div><div className="actions">{editable && <>{activeReport.status === "draft" && !activeReport.submitted_at && <button onClick={deleteReport} disabled={busy}>Excluir relatório aberto</button>}<button type="button" className="dark" onClick={() => { setNotice(""); setAddExpenseOpen(true); }} disabled={busy}>Adicionar Despesa</button><button onClick={submitReport} disabled={busy || isDirty || !allExpensesValid || !validForm(editForm)}>Enviar para aprovação</button></>}{activeReport.status === "submitted" && (activeReport.owner_id === userId || companies.find((item) => item.company.id === companyId)?.role === "admin") && <button onClick={withdrawReport} disabled={busy}>Retirar da aprovação</button>}</div></div>
+            <div className="reportDetailHeader"><div><ReportStatusBadge status={activeReport.status} /><h2>{activeReport.name}</h2>{activeReport.report_code && <p>{activeReport.report_code}</p>}<p>{reportExpenses.length} despesa(s) · Total <strong>{money(activeReport.total_amount, activeReport.currency)}</strong></p></div><div className="actions">{editable && <>{activeReport.status === "draft" && !activeReport.submitted_at && <button onClick={deleteReport} disabled={busy}>Excluir relatório aberto</button>}<button type="button" className="dark" onClick={() => { setNotice(""); setAddExpenseOpen(true); }} disabled={busy}>Adicionar Despesa</button><button onClick={submitReport} disabled={busy || isDirty || !allExpensesValid || !validForm(editForm)}>Enviar para aprovação</button></>}{activeReport.status === "submitted" && (activeReport.owner_id === userId || companies.find((item) => item.company.id === companyId)?.role === "admin") && <button onClick={withdrawReport} disabled={busy}>Retirar da aprovação</button>}</div></div>
             {activeReport.status === "approved" && <p className="muted">O status muda para Pago após a confirmação da quitação integral no Conta Azul.</p>}
             {editable && isDirty && <p className="muted">Salve as alterações antes de enviar para aprovação.</p>}
             {editable && allExpensesLoaded && !allExpensesValid && <p className="warningBox">Preencha descrição e valor positivo em reais em todas as despesas antes de enviar.</p>}
@@ -648,7 +649,16 @@ export default function ReportsWorkspace({ reportId = "" }: { reportId?: string 
       </> : <>
         <label className="workspaceSelector">Empresa <select value={companyId} onChange={(event) => switchCompany(event.target.value)} disabled={busy}>{companies.map(({ company: item }) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <div className="reportGrid"><section className="reportCard"><h2>Novo relatório</h2>{!projects.length && <p className="muted">Nenhum projeto está disponível para o seu acesso. Peça ao administrador para liberar um projeto ativo.</p>}{reportFields(newForm, setNewForm)}<p className="muted">Moeda: Real (R$). Ao enviar, o relatório vai para os responsáveis definidos pelo administrador.</p><button className="dark" onClick={createReport} disabled={busy || !validForm(newForm)}>Criar relatório</button></section>
-          <section className="reportCard"><h2>Seus relatórios</h2><div className="reportFilters"><input aria-label="Buscar relatório" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome" /><select aria-label="Filtrar por status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Todos os status</option>{Object.entries(reportStatusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></div><div className="reportList">{visibleReports.map((report) => <Link key={report.id} className="reportListItem" href={`/relatorios/${encodeURIComponent(report.id)}`}><span><strong>{report.name}</strong><small>{report.report_code && `${report.report_code} · `}{reportStatusLabel(report.status)} · {money(report.total_amount, report.currency)} · {report.report_expenses?.length || 0} despesa(s)</small><small>{members.find((member) => member.user_id === report.owner_id)?.email || "Colaborador"}</small></span><b>›</b></Link>)}{!visibleReports.length && <p className="muted">Nenhum relatório neste filtro.</p>}</div></section></div>
+          <section className="reportCard" aria-labelledby="my-reports-title"><h2 id="my-reports-title">Seus relatórios</h2>
+            <div className="reportFilters"><input aria-label="Buscar relatório" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome" /><select aria-label="Filtrar por status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Todos os status</option>{Object.entries(reportStatusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></div>
+            <div className="reportList">{visibleReports.map((report) => <Link key={report.id} className="reportListItem" href={`/relatorios/${encodeURIComponent(report.id)}`}>
+              <span><strong>{report.name}</strong><ReportStatusBadge status={report.status} />
+                <small>{report.report_code && `${report.report_code} · `}{money(report.total_amount, report.currency)} · {report.report_expenses?.length || 0} despesa(s)</small>
+                <small>{members.find((member) => member.user_id === report.owner_id)?.email || "Colaborador"}</small>
+              </span><b aria-hidden="true">›</b>
+            </Link>)}{!visibleReports.length && <p className="muted">Nenhum relatório neste filtro.</p>}</div>
+          </section>
+        </div>
       </>}
     </section>
   </main>;

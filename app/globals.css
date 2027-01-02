@@ -174,7 +174,8 @@ button.authSwitch:disabled { background:#edf2f7; color:#526275; }
 .reportList { display:flex; flex-direction:column; gap:7px; max-height:280px; overflow:auto; }
 .reportListItem { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px; border:1px solid var(--line); border-radius:9px; background:white; color:var(--ink); text-align:left; text-decoration:none; }
 .reportListItem.selected { border-color:var(--green); background:#f3faf6; }
-.reportListItem span { min-width:0; display:flex; flex-direction:column; gap:4px; }
+.reportListItem > span { min-width:0; display:flex; flex-direction:column; gap:4px; }
+.reportListItem .statusBadge { align-self:flex-start; margin:2px 0; padding:3px 8px; letter-spacing:.1px; }
 .reportListItem strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
 .reportListItem small,.muted { color:var(--muted); font-size:11px; }
 .reportListItem b { color:var(--green); font-size:20px; }
@@ -291,10 +292,11 @@ button.authSwitch:disabled { background:#edf2f7; color:#526275; }
 .flowStep select { margin:0; }
 .reportFilters { display:grid; grid-template-columns:1fr 150px; gap:8px; margin-bottom:12px; }
 .reportFilters input,.reportFilters select { margin:0; }
-.statusBadge { display:inline-block; margin-bottom:8px; padding:5px 9px; border-radius:20px; background:#e4f2ea; color:var(--green); font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:.7px; }
-.status-rejected { background:#fcebe7; color:#9a4432; }
-.status-submitted { background:#fff2cc; color:#745500; }
-.status-paid { background:#e7edf9; color:#385890; }
+.statusBadge { display:inline-block; max-width:100%; margin-bottom:8px; padding:5px 9px; border:1px solid transparent; border-radius:20px; font-size:11px; font-weight:800; letter-spacing:.25px; overflow-wrap:anywhere; }
+.status-draft { background:#eef1f4; border-color:#c5cdd7; color:#334155; }
+.status-submitted { background:#fff2cc; border-color:#e5be63; color:#704800; }
+.status-approved { background:#e1f4e7; border-color:#a4d6b3; color:#145337; }
+.status-paid { background:#e2edff; border-color:#a6bde9; color:#163e83; }
 .warningBox { padding:12px 14px; border:1px solid #e6c6a0; border-radius:9px; background:#fff7e8; color:#704b17; font-size:12px; }
 .reportExpenseList { display:grid; gap:7px; margin-bottom:18px; }
 .reportExpenseRow { display:grid; grid-template-columns:minmax(130px,1.5fr) minmax(100px,1fr) 110px 100px 90px auto; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:9px; font-size:11px; }

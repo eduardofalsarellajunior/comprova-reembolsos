@@ -641,7 +641,7 @@ try {
   const later = pendingReport("Relatório aguardando outra etapa", employeeId);
   const otherCompany = pendingReport("Relatório de outra empresa", employeeId, "submitted", crypto.randomUUID());
   const notPending = pendingReport("Relatório com etapa já decidida", employeeId);
-  const ownReports = ["draft", "submitted", "approved", "paid"].map((status) => pendingReport(`Meu relatório ${status}`, userId, status));
+  const ownReports = ["submitted", "approved", "paid", "draft", "rejected"].map((status) => pendingReport(`Meu relatório ${status}`, userId, status));
   const flow = crypto.randomUUID();
   rest.reports.push(assigned, later, otherCompany, notPending, ...ownReports, pendingReport("Aprovado de outra pessoa", employeeId, "approved"));
   rest.approval_steps.push({ id: crypto.randomUUID(), flow_id: flow, step_order: 1, approver_user_id: userId });
@@ -651,9 +651,50 @@ try {
   await cmd("Page.reload", {});
   await waitFor(() => bodyIncludes(assigned.name), "aprovação na etapa atual aparece na Tela Inicial");
   assert.equal(await evaluate("document.querySelector('#dashboard-approvals span').textContent"), "1");
-  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dl dd')).map(n => n.textContent)"), ["1", "1", "1", "1"]);
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dl dd')).map(n => n.textContent)"), ["2", "1", "1", "1"]);
   for (const name of [later.name, otherCompany.name, notPending.name, "Aprovado de outra pessoa"]) assert.equal(await bodyIncludes(name), false, name);
   for (const row of ownReports) assert.ok(await present(`a[href="/relatorios/${row.id}"]`), row.name);
+  const listBadges = (section) => evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(section + " .reportListItem > span")})).map(row => {
+    const badge = row.querySelector(".statusBadge");
+    const style = getComputedStyle(badge);
+    return { name: row.querySelector("strong").textContent, label: badge.textContent, ink: style.color, fill: style.backgroundColor };
+  })`);
+  const dashboardSection = 'section[aria-labelledby="dashboard-my-reports"]';
+  const personalExpected = [
+    ["Meu relatório draft", "Em aberto"], ["Meu relatório rejected", "Em aberto"],
+    ["Meu relatório submitted", "Pendente de Aprovação"], ["Meu relatório approved", "Aprovado"], ["Meu relatório paid", "Pago"],
+  ];
+  const dashboardBadges = await listBadges(dashboardSection);
+  assert.deepEqual(dashboardBadges.map(({ name, label }) => [name, label]), personalExpected);
+  assert.equal(new Set(dashboardBadges.map(({ fill }) => fill)).size, 4, "Os quatro estados têm fundos distintos.");
+  const luminance = (rgb) => rgb.match(/\d+/g).slice(0,3).map(Number).map((x) => {
+    const level = x / 255;
+    return level <= 0.04045 ? level / 12.92 : ((level + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, value, index) => sum + value * [0.2126,0.7152,0.0722][index], 0);
+  for (const { label, ink, fill } of dashboardBadges) {
+    const levels = [luminance(ink), luminance(fill)].sort((a,b) => b-a);
+    assert.ok((levels[0]+0.05)/(levels[1]+0.05) >= 4.5, `O texto do selo “${label}” precisa de contraste suficiente.`);
+  }
+  await cmd("Page.navigate", { url: origin + "/relatorios" });
+  const reportsSection = 'section[aria-labelledby="my-reports-title"]';
+  const filterSelector = 'select[aria-label="Filtrar por status"]';
+  await waitFor(() => present(`${reportsSection} .status-paid`), "status coloridos na lista de Relatórios");
+  let list = await listBadges(reportsSection);
+  assert.deepEqual(list.slice(0,2).map(({ name, label }) => [name, label]), personalExpected.slice(0,2));
+  assert.deepEqual(list.filter(({ name }) => name.startsWith("Meu relatório")), dashboardBadges);
+  await fill('input[aria-label="Buscar relatório"]', "Meu relatório");
+  await waitFor(async () => (await listBadges(reportsSection)).length === ownReports.length, "busca mantém a prioridade dos abertos");
+  assert.deepEqual(await listBadges(reportsSection), dashboardBadges);
+  await fill(filterSelector, "draft");
+  await waitFor(async () => (await listBadges(reportsSection)).length === 2, "filtro Em aberto mostra aberto e devolvido");
+  assert.deepEqual(await listBadges(reportsSection), dashboardBadges.slice(0,2));
+  await fill(filterSelector, "paid");
+  await waitFor(async () => (await listBadges(reportsSection))[0]?.label === "Pago", "filtro Pago não exibe relatórios em aberto");
+  assert.deepEqual(await listBadges(reportsSection), dashboardBadges.slice(-1));
+  await click(`${reportsSection} a.reportListItem`);
+  await waitFor(() => present(".reportDetailHeader .status-paid"), "mesma identificação no detalhe do relatório");
+  await cmd("Page.navigate", { url: origin + "/inicio" });
+  await waitFor(() => bodyIncludes(assigned.name), "retorno à Tela Inicial");
   await click(`a[href*="relatorio=${assigned.id}"]`);
   await waitFor(() => evaluate(`location.pathname === '/aprovacoes' && document.querySelector('.reportGrid section:nth-child(2) h3')?.textContent === ${JSON.stringify(assigned.name)}`), "aviso abre o relatório na conferência");
   rest.reports = []; rest.approval_steps = []; rest.approval_instances = [];

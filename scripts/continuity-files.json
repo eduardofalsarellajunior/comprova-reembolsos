@@ -18,6 +18,7 @@
     "app/inicio/page.tsx",
     "app/inicio/dashboard.module.css",
     "app/globals.css",
+    "app/report-status-badge.tsx",
     "app/scrollable-table.tsx",
     "app/scrollable-table.module.css",
     "app/relatorios/page.tsx",
