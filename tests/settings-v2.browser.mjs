@@ -968,11 +968,18 @@ try {
   })()`);
   await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(`${aiModal} button`)})).find((b) => b.textContent.includes("Ler arquivos do lote")).click()`);
   await waitFor(() => present(`${review} select`), "leitura fictícia via rota real");
+  const flaggedRead = `${review} [data-review-required="true"]`;
+  assert.ok(await present(`${flaggedRead} .expenseReviewNotice`), "Um tipo ausente deve ser sinalizado antes da confirmação.");
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(`${flaggedRead} .expenseReviewMark`)}).textContent`), "?");
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(flaggedRead)})).backgroundColor`), "rgb(255, 240, 239)");
+  assert.ok(await present(`${flaggedRead} select[aria-invalid="true"]`));
+  assert.ok(await bodyIncludes("Conferência obrigatória"));
   assert.ok(await evaluate(`document.querySelector(${JSON.stringify(`${review} input[type="checkbox"]`)}).checked`), "R$ deve ser aceito como BRL.");
   await addReadExpense();
   await waitFor(() => bodyIncludes("Revise tipo de despesa cadastrado"), "aviso visível junto ao botão");
   assert.equal(insertedReportLinks.length, 0);
   await fill(`${review} select`, "Categoria fictícia");
+  await waitFor(async () => !(await present(flaggedRead)), "destaque sai ao corrigir o tipo de despesa");
   await addReadExpense();
   await waitFor(() => bodyIncludes("1 despesa adicionada ao relatório. O relatório continua aberto."), "confirmação persistente no relatório");
   assert.equal(await present(aiModal), false);
@@ -1028,21 +1035,25 @@ try {
   assert.equal(await bodyIncludes("VExpenses"), false, "Configurações não lista a integração removida.");
   assert.ok(await bodyIncludes("Conta Azul"), "A Conta Azul continua visível.");
 
-  const looseQaRows = ["Avulsa A QA", "Avulsa B QA", "Avulsa C QA"].map((supplier) => ({
+  const looseQaRows = ["Avulsa A QA", "Avulsa B QA", "Avulsa C QA"].map((supplier, index) => ({
     id: crypto.randomUUID(), user_id: userId, supplier, amount: 21.4, currency: "BRL", entry_source: "manual",
-    expense_date: "2026-11-17", description: "Avulsa fictícia", category: "Categoria fictícia", receipts: null,
+    expense_date: "2026-11-17", description: "Avulsa fictícia", category: index === 0 ? "Tipo fora do catálogo" : "Categoria fictícia", receipts: null,
   }));
   rest.expenses.push(...looseQaRows);
   await cmd("Page.navigate", { url: origin + "/despesas-avulsas" });
   const loose = 'section[aria-label="Despesas ainda não atribuídas"]';
   const looseRow = (supplier) => `${loose} .looseExpenseRow:has(input[aria-label="Selecionar despesa de ${supplier}"])`;
   await waitFor(() => present(looseRow("Avulsa A QA")), "lista de avulsas com caixas de seleção");
+  assert.ok(await present(`${looseRow("Avulsa A QA")}[data-review-required="true"] .expenseReviewMark`));
+  assert.equal(await present(`${looseRow("Avulsa B QA")}[data-review-required="true"]`), false);
   await clickText(`${looseRow("Avulsa A QA")} button`, "Editar");
   await waitFor(() => present('section[aria-labelledby="loose-manual-title"]'), "edição avulsa sem alterar o comprovante");
   await fillLabel("Fornecedor", "Avulsa A editada QA", "document.querySelector('.reportExpenseModal')");
   await fillLabel("Valor", "25,40", "document.querySelector('.reportExpenseModal')");
+  await fillLabel("Tipo de despesa", "Categoria fictícia", "document.querySelector('.reportExpenseModal')");
   await clickText(".reportExpenseModal button", "Salvar alterações");
   await waitFor(() => present(looseRow("Avulsa A editada QA")), "edição salva na lista");
+  assert.equal(await present(`${looseRow("Avulsa A editada QA")}[data-review-required="true"]`), false);
   assert.equal(looseQaRows[0].amount, 25.4);
 
   await evaluate("window.confirm = () => true");

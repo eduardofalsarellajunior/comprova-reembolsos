@@ -44,12 +44,41 @@ export function validExpenseDescription(value: unknown): value is string {
 
 export function hasExpenseFields(expense: { amount?: string | number | null; description?: string | null; currency?: string | null }) {
   return expense.currency === REPORT_CURRENCY &&
-    // Database numerics use a decimal point; a string such as 1.234 is not BRL 1,234.00.
-    (typeof expense.amount !== "string" || /^\d+(?:\.\d{1,2})?$/.test(expense.amount)) &&
-    parsePositiveBrl(typeof expense.amount === "string" ? Number(expense.amount) : expense.amount) !== null &&
+    isStoredPositiveBrl(expense.amount) &&
     validExpenseDescription(expense.description);
 }
 
+function isStoredPositiveBrl(amount: string | number | null | undefined) {
+  // Database numerics use a decimal point; 1.234 is not BRL 1,234.00.
+  return (typeof amount !== "string" || /^\d+(?:\.\d{1,2})?$/.test(amount)) &&
+    parsePositiveBrl(typeof amount === "string" ? Number(amount) : amount) !== null;
+}
+
+export type ExpenseReviewIssue = "supplier" | "date" | "amount" | "category" | "description" | "currency";
+
+export const expenseReviewLabels: Record<ExpenseReviewIssue, string> = {
+  supplier: "fornecedor",
+  date: "data da despesa",
+  amount: "valor positivo em reais",
+  category: "tipo de despesa cadastrado",
+  description: "descrição da despesa",
+  currency: "moeda diferente de real (BRL)",
+};
+
+export function expenseReviewIssues(
+  expense: { supplier?: string | null; date?: string | null; amount?: string | number | null; description?: string | null },
+  activeCategory: boolean,
+  currencyAccepted: boolean,
+): ExpenseReviewIssue[] {
+  const issues: ExpenseReviewIssue[] = [];
+  if (!expense.supplier?.trim()) issues.push("supplier");
+  if (!expense.date || !isReportDate(expense.date)) issues.push("date");
+  if (!isStoredPositiveBrl(expense.amount)) issues.push("amount");
+  if (!activeCategory) issues.push("category");
+  if (!validExpenseDescription(expense.description)) issues.push("description");
+  if (!currencyAccepted) issues.push("currency");
+  return issues;
+}
 export function isReportDate(value: unknown): value is string | null {
   if (value === null || value === "") return true;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

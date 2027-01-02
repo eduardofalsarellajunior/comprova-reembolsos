@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { approvalEmailMessage, authorizedEmailDispatcher, createEmailProvider, dispatchApprovalEmailBatch, dispatchConfiguredApprovalEmails } from "../lib/email-server.ts";
-import { equalProjectAllocations, formatBrlInput, hasExpenseFields, isBrlInputDraft, isReportDate, normalizeProjectAllocations, parsePositiveBrl, settleBrlInput } from "../lib/report-validation.ts";
+import { equalProjectAllocations, expenseReviewIssues, formatBrlInput, hasExpenseFields, isBrlInputDraft, isReportDate, normalizeProjectAllocations, parsePositiveBrl, settleBrlInput } from "../lib/report-validation.ts";
 import { MAX_MILEAGE_STOPS, parseRouteWaypoints, toGoogleWaypoint } from "../lib/mileage-route.ts";
 import { geoapifyRouteUrl, geoapifySearchUrl, geoapifyTileUrl, parseGeoapifyRoute, parsePilotPoints, parseSuggestionResults } from "../lib/geoapify-maps.ts";
 
@@ -15,6 +15,15 @@ const migrations = [
   "20261106180000_comprova_sync_jobs_owner_guard.sql", "20261112120000_comprova_company_configuration.sql",
   "20261112123000_comprova_secure_approvals.sql", "20261116181505_comprova_organization_settings.sql",
 ];
+
+test("expense review lists the blocking fields and clears only the ones corrected", () => {
+  const ready = { supplier: "Fornecedor QA", date: "2026-11-17", amount: "1234.50", description: "Despesa fictícia" };
+  assert.deepEqual(expenseReviewIssues(ready, true, true), []);
+  assert.deepEqual(expenseReviewIssues(ready, false, true), ["category"]);
+  assert.deepEqual(expenseReviewIssues({ ...ready, supplier: " ", date: "2026-02-30", amount: "1.234", description: "" }, false, false),
+    ["supplier", "date", "amount", "category", "description", "currency"]);
+  assert.deepEqual(expenseReviewIssues({ ...ready, amount: 0 }, true, true), ["amount"]);
+});
 
 test("reporting V2 validates direct writes/manual/OCR, preserves history, and queues only final approval", async () => {
   const db = await PGlite.create();

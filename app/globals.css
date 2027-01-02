@@ -79,7 +79,14 @@ button { cursor:pointer; }
 table { width:100%; min-width:1150px; border-collapse:collapse; }
 th { padding:13px 12px; background:#f5f6f2; border-bottom:1px solid var(--line); text-align:left; text-transform:uppercase; letter-spacing:1px; font-size:9px; color:#6e7974; }
 td { padding:10px 8px; border-bottom:1px solid #eceeea; }
-tr.needsReview td { background:#fff9e8; }
+tr[data-review-required="true"] td { background:#fff0ef; }
+.reportExpenseRow[data-review-required="true"] { background:#fff0ef; border-color:#d4776c; }
+.expenseReviewNotice { display:flex; align-items:flex-start; gap:8px; color:#851f1b; line-height:1.4; }
+.expenseReviewGuidance { color:#851f1b; font-size:13px; }
+.expenseReviewNotice strong, .expenseReviewNotice small { display:block; text-align:left; }
+.expenseReviewNotice small { margin-top:3px; }
+.expenseReviewMark { display:inline-grid; flex:0 0 20px; width:20px; height:20px; place-items:center; border-radius:50%; background:#962b27; color:white; font-weight:800; }
+.looseExpenseRow .expenseReviewNotice { grid-column:1 / -1; }
 td.source { max-width:135px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); padding-left:13px; }
 td.source a { display:flex; align-items:center; gap:5px; color:var(--green); font-weight:800; text-decoration:underline; text-underline-offset:3px; overflow:hidden; }
 td.source a span { flex:0 0 auto; font-size:10px; }

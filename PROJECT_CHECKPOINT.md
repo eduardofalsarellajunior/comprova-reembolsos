@@ -1,5 +1,12 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — identificar despesas com conferência obrigatória
+
+- **2027-01-01 21:13 -03:00, Local/Windows, base `002ffc3`:** usuário pediu destaque vermelho, sinal de interrogação e aviso de conferência. A captura mencionada não estava anexada; não foi diagnosticado o erro específico. A revisão remota corresponde à base, e produção não foi alterada.
+- **Implementado para verificar:** os campos que já bloqueiam a inclusão determinam o destaque na revisão de IA, no Histórico e nas Despesas Avulsas. O aviso lista quais dados conferir e desaparece ao corrigir. Alertas do lote continuam permitindo desmarcar uma despesa e seguir com as demais. Sem mudanças no banco, relatórios existentes ou Conta Azul.
+- **Validado:** 12 testes direcionados, lint, build 28/28 e Chromium local. O navegador confirmou fundo vermelho, `?`, texto e campo sinalizado antes da tentativa; ao corrigir o tipo, o destaque saiu e a alocação funcionou. Também validado o destaque e sua remoção após salvar a edição em Despesas Avulsas.
+- **Próxima ação exata:** com autorização para esta versão, publicar a mudança de interface (sem migration). Se o erro específico persistir, obter a captura ou mensagem exata; não presumir a causa.
+
 ## Checkpoint atual — publicar melhorias nas despesas avulsas
 
 - **2027-01-01 20:56 -03:00, Local/Windows, base `30153c8`:** autorização de produção somente para a interface das despesas avulsas e a migration correspondente. Não alterar Conta Azul nem o relatório citado. `main=e6c8b72`, domínio oficial ainda no deployment `dpl_EqMyK27PRAa3FiK9uYFoD2QGAG6A`, que fica disponível para eventual reversão.

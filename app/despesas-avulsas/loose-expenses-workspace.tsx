@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, CatalogItem, Company, loadMyCompanies, money, supabase } from "@/lib/workspace-browser";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
-import { formatBrlInput, hasExpenseFields, isBrlCurrencyLabel, isReportDate, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
+import { expenseReviewIssues, expenseReviewLabels, formatBrlInput, isBrlCurrencyLabel, isReportDate, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
 import ReceiptWorkspace from "../relatorios/receipt-workspace";
 import BrlInput from "../relatorios/brl-input";
+import ExpenseReviewNotice from "../relatorios/expense-review-notice";
 
 type LooseExpense = {
   id: string; receipt_id: string | null; user_id: string; supplier: string; expense_date: string | null;
@@ -44,6 +45,9 @@ export default function LooseExpensesWorkspace() {
   const target = targets.find((report) => report.id === targetId);
   const activeCategories = new Set(categories.map((category) => category.name));
   const canEdit = (expense: LooseExpense) => !expense.expense_mileage_details && isBrlCurrencyLabel(expense.currency);
+  const reviews = new Map(available.map((expense) => [expense.id, expenseReviewIssues(
+    { ...expense, date: expense.expense_date }, activeCategories.has(expense.category), expense.currency === "BRL",
+  )]));
 
   const refreshData = useCallback(async (id: string, ownerId: string) => {
     const [expenseResult, linkResult, categoryResult, reportResult] = await Promise.all([
@@ -97,11 +101,11 @@ export default function LooseExpensesWorkspace() {
     if (busy || !target || !selected.length) return;
     setAllocatedReportId("");
     if (selected.length > 200) { setNotice("Selecione até 200 despesas por atribuição."); return; }
-    const invalid = selected.find((row) => !hasExpenseFields(row) || !activeCategories.has(row.category)
-      || !row.supplier.trim() || !row.expense_date || !isReportDate(row.expense_date));
+    const invalid = selected.find((row) => (reviews.get(row.id)?.length ?? 0) > 0);
     if (invalid) {
       const label = invalid.receipts?.file_name || invalid.supplier || "despesa sem fornecedor";
-      setNotice(`Edite “${label}” para conferir fornecedor, data, descrição, valor em reais e tipo cadastrado, ou desmarque-a para continuar.`);
+      const fields = reviews.get(invalid.id)?.map((issue) => expenseReviewLabels[issue]).join(", ");
+      setNotice(`Conferência obrigatória em “${label}”: ${fields}. Corrija a despesa ou desmarque-a para continuar.`);
       return;
     }
     setBusy(true); setNotice("");
@@ -230,6 +234,7 @@ export default function LooseExpensesWorkspace() {
       {notice && !manualOpen && <p className="notice reportNotice" role="status">{notice}{allocatedReportId && <> <Link href={`/relatorios/${encodeURIComponent(allocatedReportId)}`}>Abrir relatório</Link></>}</p>}
       {!!companies.length && <label className="workspaceSelector">Empresa <select value={companyId} onChange={(event) => void switchCompany(event.target.value)} disabled={busy}>{companies.map(({ company: item }) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       <section className="reportCard" aria-label="Despesas ainda não atribuídas"><h2>Despesas ainda não atribuídas</h2><p className="muted">Marque as despesas que deseja atribuir ou excluir. Você pode editar uma despesa por vez.</p>
+        {Array.from(reviews.values()).some((issues) => issues.length > 0) && <p className="expenseReviewGuidance">As despesas em vermelho com <strong>?</strong> exigem conferência. Use <strong>Editar</strong> para corrigir os dados antes de atribuí-las.</p>}
         {!!available.length && <div className="looseExpenseTools">
           <label>Relatório de destino<select value={target?.id ?? ""} onChange={(event) => setTargetId(event.target.value)} disabled={busy || !targets.length}>
             <option value="">Selecione um relatório aberto</option>
@@ -241,15 +246,18 @@ export default function LooseExpensesWorkspace() {
           </div>
           {!targets.length && <p className="muted">{reportList?.unavailable ? "Não foi possível carregar os relatórios. Atualize a página para tentar novamente." : "Crie um relatório aberto nesta empresa para atribuir despesas."}</p>}
         </div>}
-        {available.length ? <div className="reportExpenseList">{available.map((expense) => <div className="reportExpenseRow looseExpenseRow" key={expense.id}>
+        {available.length ? <div className="reportExpenseList">{available.map((expense) => {
+          const issues = reviews.get(expense.id) ?? [];
+          return <div className="reportExpenseRow looseExpenseRow" key={expense.id} data-review-required={issues.length > 0}>
           <label className="looseExpenseCheck"><input type="checkbox" aria-label={`Selecionar despesa de ${expense.receipts?.file_name || expense.supplier || "fornecedor não identificado"}`} checked={selectedIds.includes(expense.id)} disabled={busy} onChange={(event) => {
             const checked = event.target.checked;
             setSelectedIds((current) => checked ? [...current, expense.id] : current.filter((id) => id !== expense.id));
           }} /></label>
           {expense.receipts ? <button className="fileLink" onClick={() => void openReceipt(expense)}>{expense.receipts.file_name}</button> : <span>Sem comprovante</span>}
-          <span>{expense.supplier || "Fornecedor não identificado"}</span><span>{expense.expense_date || "Sem data"}</span><span>{expense.category}{!activeCategories.has(expense.category) && <small className="mileageSummary">Revise o tipo</small>}</span><strong>{expense.currency === "BRL" ? money(expense.amount) : `${expense.amount ?? ""} ${expense.currency}`}</strong><span>{expense.entry_source === "ocr" ? "IA" : "Manual"}</span>
+          <span>{expense.supplier || "Fornecedor não identificado"}</span><span>{expense.expense_date || "Sem data"}</span><span>{expense.category || "Sem tipo de despesa"}</span><strong>{expense.currency === "BRL" ? money(expense.amount) : `${expense.amount ?? ""} ${expense.currency}`}</strong><span>{expense.entry_source === "ocr" ? "IA" : "Manual"}</span>
           <div className="rowActions"><button type="button" onClick={() => openExpenseForm(expense)} disabled={busy || !canEdit(expense)} title={!canEdit(expense) ? "Percurso ou despesa em outra moeda não pode ser editado aqui." : undefined}>Editar</button><button type="button" onClick={() => void deleteUnassigned([expense])} disabled={busy}>Excluir</button></div>
-        </div>)}</div> : <p className="muted">Nenhuma despesa avulsa no momento.</p>}
+          <ExpenseReviewNotice issues={issues} />
+        </div>; })}</div> : <p className="muted">Nenhuma despesa avulsa no momento.</p>}
       </section>
       {!!companyId && <section className="reportCard"><h2>Adicionar despesas por IA</h2><p className="muted">Envie imagens ou PDFs, confira a leitura e salve as despesas sem vinculá-las a um relatório.</p>
         <ReceiptWorkspace key={companyId} companyId={companyId} currency="BRL" userId={userId} knownLinkedIds={linkedIds} categoryOptions={categories.map((entry) => entry.name)} disabled={busy} standalone initialOpen

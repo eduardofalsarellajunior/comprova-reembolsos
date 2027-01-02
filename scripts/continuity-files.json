@@ -47,6 +47,7 @@
     "docs/ACESSO-INEPAD.md",
     "app/relatorios/receipt-workspace.module.css",
     "app/relatorios/receipt-workspace.tsx",
+    "app/relatorios/expense-review-notice.tsx",
     "app/configuracoes/settings.css",
     "app/configuracoes/settings-workspace.tsx",
     "app/configuracoes/settings-icon.tsx",

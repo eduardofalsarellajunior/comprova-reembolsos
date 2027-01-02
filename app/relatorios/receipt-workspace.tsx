@@ -3,11 +3,12 @@
 import { type ChangeEvent, type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Expense } from "@/lib/expenses";
 import Link from "next/link";
-import { formatBrlInput, hasExpenseFields, isBrlCurrencyLabel, isReportDate, parsePositiveBrl, validExpenseDescription } from "@/lib/report-validation";
+import { expenseReviewIssues, expenseReviewLabels, formatBrlInput, hasExpenseFields, isBrlCurrencyLabel, parsePositiveBrl } from "@/lib/report-validation";
 import { DOCUMENTS_BUCKET } from "@/lib/supabase/config";
 import { api, supabase } from "@/lib/workspace-browser";
 import styles from "./receipt-workspace.module.css";
 import BrlInput from "./brl-input";
+import ExpenseReviewNotice from "./expense-review-notice";
 
 type PendingFile = {
   id: string;
@@ -145,6 +146,10 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
   function reviewedExpense(row: Expense): Expense {
     const draft = amountDrafts[row.id];
     return draft === undefined ? row : { ...row, amount: parsePositiveBrl(draft) };
+  }
+
+  function requiredReview(row: Expense) {
+    return expenseReviewIssues(reviewedExpense(row), categoryOptions.includes(row.category), usableCurrency(row));
   }
 
   function prepareReview(row: Expense) {
@@ -321,15 +326,9 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
       return { ...reviewed, supplier: reviewed.supplier.trim(), description: reviewed.description.trim(), amount: parsePositiveBrl(reviewed.amount) };
     });
     for (const row of rows) {
-      const missing = [
-        !row.supplier && "fornecedor",
-        (!row.date || !isReportDate(row.date)) && "data",
-        row.amount === null && "valor positivo em reais",
-        !categoryOptions.includes(row.category) && "tipo de despesa cadastrado",
-        !validExpenseDescription(row.description) && "descrição",
-      ].filter(Boolean);
+      const missing = expenseReviewIssues(row, categoryOptions.includes(row.category), usableCurrency(row));
       if (missing.length) {
-        setAttachError(`Revise ${missing.join(", ")} em “${row.sourceFile}” ou desmarque essa despesa para continuar.`);
+        setAttachError(`Revise ${missing.map((issue) => expenseReviewLabels[issue]).join(", ")} em “${row.sourceFile}” ou desmarque essa despesa para continuar.`);
         return;
       }
     }
@@ -384,6 +383,7 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
   }
 
   function updateExpense(id: string, field: keyof Expense, value: string) {
+    if (attachError) setAttachError("");
     if (field === "amount") {
       setAmountDrafts((current) => ({ ...current, [id]: value }));
       return;
@@ -546,12 +546,14 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
       {justRead.length > 0 && <section aria-label="Revisão das despesas lidas" className={styles.review}>
         <h4 ref={historyReviewHeadingRef} tabIndex={historyReview ? -1 : undefined}>{historyReview ? `Revise a alocação para “${historyReview.target.name}”` : currentTarget ? "Confira os dados antes de vincular" : "Confira os dados antes de salvar"}</h4>
         <p className="muted">Revise fornecedor, data, valor, tipo de despesa e descrição. Desmarque as despesas que não devem {currentTarget ? "entrar neste relatório" : "ficar disponíveis"}.</p>
+        {justRead.some((row) => !isLinked(row) && requiredReview(row).length > 0) && <p className="expenseReviewGuidance">As despesas em vermelho com <strong>?</strong> exigem conferência. Corrija os campos indicados ou desmarque a despesa para continuar com as demais.</p>}
         {historyReview && <p className="muted">As despesas só entram no relatório depois que você clicar em Confirmar alocação.</p>}
         {justRead.map((row) => {
           const linked = isLinked(row);
           const unavailable = linked || !usableCurrency(row);
           const amountText = amountDrafts[row.id] ?? formatBrlInput(row.amount);
-          return <div key={row.id} className={styles.expense}>
+          const issues = linked ? [] : requiredReview(row);
+          return <div key={row.id} className={styles.expense} data-review-required={issues.length > 0}>
             <div className={styles.expenseHeading}>
               <label><input type="checkbox" checked={linked || (!unavailable && reviewSelection.includes(row.id))} disabled={locked || unavailable} onChange={(event) => {
                 const checked = event.target.checked;
@@ -562,12 +564,13 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
               <button type="button" className="fileLink" onClick={() => openReceipt(row)}>{row.sourceFile}</button>
               <span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Leitura alta" : "Revisar leitura"}</span>
             </div>
+            <ExpenseReviewNotice issues={issues} />
             <div className={styles.expenseFields}>
-              <label>Fornecedor<input maxLength={160} value={row.supplier} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "supplier", event.target.value)} /></label>
-              <label>Data<input type="date" value={row.date} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "date", event.target.value)} /></label>
-              <label>Valor ({row.currency})<BrlInput value={amountText} disabled={locked || linked} onValueChange={(value) => updateExpense(row.id, "amount", value)} /></label>
-              <label>Tipo de despesa<select required value={categoryOptions.includes(row.category) ? row.category : ""} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "category", event.target.value)}><option value="">Selecione um tipo cadastrado</option>{categoryOptions.map((item) => <option key={item}>{item}</option>)}</select>{row.category && !categoryOptions.includes(row.category) && <small>Leitura da IA: {row.category}. Escolha um tipo cadastrado.</small>}</label>
-              <label className={styles.full}>Descrição da despesa<input required maxLength={1000} value={row.description} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "description", event.target.value)} /></label>
+              <label>Fornecedor<input maxLength={160} aria-invalid={issues.includes("supplier")} value={row.supplier} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "supplier", event.target.value)} /></label>
+              <label>Data<input type="date" aria-invalid={issues.includes("date")} value={row.date} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "date", event.target.value)} /></label>
+              <label>Valor ({row.currency})<BrlInput aria-invalid={issues.includes("amount")} value={amountText} disabled={locked || linked} onValueChange={(value) => updateExpense(row.id, "amount", value)} /></label>
+              <label>Tipo de despesa<select required aria-invalid={issues.includes("category")} value={categoryOptions.includes(row.category) ? row.category : ""} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "category", event.target.value)}><option value="">Selecione um tipo cadastrado</option>{categoryOptions.map((item) => <option key={item}>{item}</option>)}</select>{row.category && !categoryOptions.includes(row.category) && <small>Leitura da IA: {row.category}. Escolha um tipo cadastrado.</small>}</label>
+              <label className={styles.full}>Descrição da despesa<input required maxLength={1000} aria-invalid={issues.includes("description")} value={row.description} disabled={locked || linked} onChange={(event) => updateExpense(row.id, "description", event.target.value)} /></label>
             </div>
             {row.notes && <p className="muted">{row.notes}</p>}
           </div>;
@@ -600,12 +603,14 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
         </div>}
         {expenses.length > 0 ? <><div className="tableWrap"><table>
           <thead><tr><th scope="col">Selecionar</th><th>Arquivo</th><th>Fornecedor</th><th>Data</th><th>Valor</th><th>Categoria</th><th>Descrição</th><th>Leitura</th><th>Ações</th></tr></thead>
-          <tbody>{expenses.map((row) => <tr key={row.id} className={row.confidence === "baixa" ? "needsReview" : ""}>
+          <tbody>{expenses.map((row) => {
+            const issues = isLinked(row) ? [] : requiredReview(row);
+            return <tr key={row.id} data-review-required={issues.length > 0}>
             <td><input className={styles.allocateCheck} type="checkbox" aria-label={`Selecionar despesa de ${row.sourceFile}`} checked={historySelection.includes(row.id) && !isLinked(row) && usableCurrency(row)} disabled={locked || isLinked(row) || !usableCurrency(row)} onChange={(event) => {
               const checked = event.target.checked;
               setHistorySelection((current) => checked ? [...current, row.id] : current.filter((id) => id !== row.id));
             }} />{isLinked(row) ? <small>Já vinculada</small> : !usableCurrency(row) ? <small>Moeda diferente</small> : null}</td>
-            <td className="source" title={row.sourceFile}><button className="sourceLink" onClick={() => openReceipt(row)}>{row.sourceFile}<span aria-hidden="true">↗</span></button></td>
+            <td className="source" title={row.sourceFile}><button className="sourceLink" onClick={() => openReceipt(row)}>{row.sourceFile}<span aria-hidden="true">↗</span></button><ExpenseReviewNotice issues={issues} /></td>
             <td><input value={row.supplier} onChange={(e) => updateExpense(row.id, "supplier", e.target.value)} /></td>
             <td><input type="date" value={row.date} onChange={(e) => updateExpense(row.id, "date", e.target.value)} /></td>
             <td><div className="moneyInput"><span>{row.currency === "BRL" ? "R$" : row.currency}</span><BrlInput aria-label={`Valor de ${row.sourceFile}`} value={amountDrafts[row.id] ?? formatBrlInput(row.amount)} onValueChange={(value) => updateExpense(row.id, "amount", value)} /></div></td>
@@ -613,9 +618,9 @@ export default function ReceiptWorkspace({ reportId = "", reportName = "", compa
             <td><input value={row.description} onChange={(e) => updateExpense(row.id, "description", e.target.value)} /></td>
             <td><span className={`confidence ${row.confidence}`}>{row.confidence === "alta" ? "Alta" : row.confidence === "media" ? "Revisar" : "Baixa"}</span></td>
             <td><div className="rowActions"><button onClick={() => saveExpense(row)} disabled={locked}>Salvar</button><button className="delete" onClick={() => removeHistoryExpenses([row])} disabled={locked || isLinked(row)} aria-label={`Excluir ${row.sourceFile}`}>×</button></div></td>
-          </tr>)}</tbody>
+          </tr>; })}</tbody>
           <tfoot><tr><td colSpan={4}>{expenses.length} despesa(s)</td><td>{money(total, "BRL")}</td><td colSpan={4} /></tr></tfoot>
-        </table></div><p className="hint"><span>!</span> Linhas destacadas merecem conferência. Clique no nome do arquivo para abrir o comprovante original.</p></> : <div className="emptyHistory"><span>⌁</span><h3>Nenhum comprovante salvo</h3><p>Envie o primeiro lote acima para iniciar seu histórico.</p></div>}
+        </table></div><p className="hint"><span>?</span> Linhas vermelhas exigem conferência antes de alocar. Clique no nome do arquivo para abrir o comprovante original.</p></> : <div className="emptyHistory"><span>⌁</span><h3>Nenhum comprovante salvo</h3><p>Envie o primeiro lote acima para iniciar seu histórico.</p></div>}
       </section></div>}
       </div>
     </details>
