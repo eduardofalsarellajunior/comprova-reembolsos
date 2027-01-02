@@ -1,5 +1,13 @@
 # INEPAD Reembolso — checkpoint de retomada
 
+## Checkpoint atual — confirmar pagamento pelo Conta Azul
+
+- **2027-01-01 23:16 -03:00, Local/Windows, clone isolado, base remota `5b75d0f`:** autorização para quatro status em produção e sincronização de quitação integral, sem criar títulos nem dar baixa. Inventário encontrou zero relatórios pagos, zero cancelados e zero tentativas de títulos. Produção anterior a preservar: `dpl_Hwgd9i9kgk7gcm7h1VoDj5D4we8k`.
+- **23:23 -03:00:** interface, rota exclusiva de leitura e migração de confirmação implementadas; 19 testes direcionados (incluindo PostgreSQL descartável e simulação do ERP), lint, build 28/28 e navegador local passaram. O pacote compara as 104 fontes anteriores e inclui somente seis substituições e quatro novas fontes. Nenhum dinheiro ou ERP real usado nos testes.
+- **23:25 -03:00:** credencial do agendamento criada só para produção; migração `20270102022540` aplicada em `comprova`, com RLS preservada, confirmação restrita ao servidor e marcação manual revogada. Zero títulos/relatórios pagos no recorte de verificação. Deployment `dpl_CHiBCZefjzyyi3CKCqBcCYpmr5Nx` iniciado com 108 fontes esperadas.
+- **Publicado e conferido:** deployment `dpl_CHiBCZefjzyyi3CKCqBcCYpmr5Nx` `READY` no domínio oficial, 108 hashes conferidos. Relatórios e Aprovações HTTP 200; rotina sem credencial HTTP 401; rota manual HTTP 410. `vercel.json` ativo declara a consulta diária às 10h UTC e a credencial existe apenas em produção. O painel/primeira execução agendada ainda não foi observado; o conector não expôs o registro do agendamento na consulta do projeto. Sem chamada ao ERP, título novo ou baixa nesta publicação.
+- **Próxima ação exata:** após a primeira janela do agendamento, conferir em Observabilidade → Agendamentos/logs a execução da rota de leitura. A quitação real só será observável quando existir um título vinculado e já integralmente pago no ERP. Não criar ou baixar um título para testar. Deployment anterior preservado; não reativar a permissão manual em eventual rollback de código.
+
 ## Checkpoint atual — publicar centros de custo automáticos
 
 - **2027-01-01, Local/Windows, clone isolado, continuidade remota `58cdfb7`:** usuário atualizou os cadastros e autorizou produção sem contas a pagar. O catálogo atualizado em 01/01 às 22:47 (Brasília) confirmou 29 centros ativos, zero vínculos prévios e zero conflitos. Inclui Prospecções → Comercial.

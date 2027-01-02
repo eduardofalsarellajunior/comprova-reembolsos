@@ -831,10 +831,11 @@ try {
   assert.equal(await bodyIncludes("Fim do período"), false);
   assert.equal(await evaluate(`document.querySelector('a.reportListItem')?.getAttribute('href')`), `/relatorios/${reportId}`, "O cartão deve apontar para a tela própria do relatório.");
   await click(`a.reportListItem[href="/relatorios/${reportId}"]`);
-  await waitFor(() => bodyIncludes("Relatório aberto"), "tela própria do relatório");
+  await waitFor(() => bodyIncludes("Relatório de reembolso"), "tela própria do relatório");
   assert.equal(await evaluate("location.pathname"), `/relatorios/${reportId}`);
   assert.ok(await present('a[href="/relatorios"]'), "A tela de edição deve permitir voltar à lista.");
-  assert.ok(await bodyIncludes("Relatório Aberto"), "O status não deve mais ser chamado de rascunho.");
+  assert.ok(await bodyIncludes("Em aberto"), "O status do relatório editável deve ser Em aberto.");
+  assert.equal(await bodyIncludes("Marcar como pago"), false, "A marcação manual fica desativada.");
   assert.ok(await bodyIncludes("Editar Detalhes"), "Os detalhes devem iniciar em modo compacto.");
   assert.equal(await bodyIncludes("Adicionar despesas da sua caixa de entrada"), false, "A caixa de entrada não deve poluir o relatório.");
   await clickText("button", "Adicionar Despesa");

@@ -1,4 +1,7 @@
 {
+  "crons": [
+    { "path": "/api/internal/conta-azul-pagamentos", "schedule": "0 10 * * *" }
+  ],
   "git": {
     "deploymentEnabled": {
       "codex/continuity": false

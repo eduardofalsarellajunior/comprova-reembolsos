@@ -93,6 +93,7 @@ export type PayableLookup = "absent" | "confirmed" | "uncertain";
 
 export async function verifyReimbursementInContaAzul(
   getPage: (query: URLSearchParams) => Promise<unknown>, work: ReimbursementWork, competence: string,
+  onConfirmed?: (installmentId: string) => void,
 ): Promise<PayableLookup> {
   const seen = new Set<string>();
   const relative = (offset: number) => {
@@ -101,7 +102,7 @@ export async function verifyReimbursementInContaAzul(
     return due.toISOString().slice(0, 10);
   };
   let total: number | undefined;
-  let same = false;
+  let installmentId: string | undefined;
   for (let page=1; page<=3; page++) {
     const query = new URLSearchParams({ pagina:String(page), tamanho_pagina:"10", descricao:work.report_code,
       data_vencimento_de:relative(-31), data_vencimento_ate:relative(31) });
@@ -116,13 +117,16 @@ export async function verifyReimbursementInContaAzul(
       const match = item.referencia_externa === work.external_reference ||
         (item.referencia_externa == null && typeof item.descricao === "string" &&
           (item.descricao.startsWith(work.report_code + "/") || item.descricao === "Reembolso " + work.report_code));
-      if (!match || same) return "uncertain";
+      if (!match || installmentId) return "uncertain";
       if (item.data_vencimento !== work.due_date || item.data_competencia !== competence ||
           item.status_traduzido !== "EM_ABERTO" || !["PENDING","EM_ABERTO"].includes(String(item.status).toUpperCase()) ||
           item.pago !== 0 || item.total !== work.amount_cents / 100 || item.nao_pago !== work.amount_cents / 100) return "uncertain";
-      same = true;
+      installmentId = item.id;
     }
-    if (seen.size === total) return same ? "confirmed" : "absent";
+    if (seen.size === total) {
+      if (installmentId && uuid.test(installmentId)) onConfirmed?.(installmentId);
+      return installmentId ? "confirmed" : "absent";
+    }
     if (seen.size > total || !r.itens.length) return "uncertain";
   }
   return "uncertain";

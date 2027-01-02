@@ -109,11 +109,12 @@ export async function consumeOneApprovedReimbursement(gate: { companyId: string;
       catch { return "bindings_or_report_invalid"; }
     }
     const hasTime = () => Date.now() - started < 38_000;
+    let verifiedInstallmentId: string | undefined;
     return await processApprovedReimbursement(work, draft, {
       lookup: (competence) => verifyReimbursementInContaAzul((query) => {
         if (!hasTime()) throw new Error("Tempo de reconciliação esgotado.");
         return findPage(token, query);
-      }, work, competence),
+      }, work, competence, (id) => { verifiedInstallmentId = id; }),
       reserve: async (competence) => {
         if (!hasTime() || !map || competence !== monthOfSend(new Date())) return false;
         const result = await admin.rpc("reserve_conta_azul_payable", {
@@ -129,7 +130,8 @@ export async function consumeOneApprovedReimbursement(gate: { companyId: string;
       },
       record: async (state) => {
         const result = await admin.from("conta_azul_payable_attempts")
-          .update({ state, checked_at: new Date().toISOString() })
+          .update({ state, checked_at: new Date().toISOString(),
+            ...(state === "confirmed" && verifiedInstallmentId ? { erp_installment_id: verifiedInstallmentId } : {}) })
           .eq("report_id",work.report_id).eq("company_id",gate.companyId).eq("erp_company",erp).neq("state","confirmed");
         if (result.error) throw new Error("Resultado não persistido; reconciliar sem reenviar.");
       },

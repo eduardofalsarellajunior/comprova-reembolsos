@@ -2,6 +2,8 @@
 
 **Referência:** em 16/12/2026 foi publicado o suporte ao piloto Geoapify. Leia o [checkpoint](PROJECT_CHECKPOINT.md) para retomar.
 
+**Em produção — quatro status e pagamento pelo Conta Azul (01/01/2027):** Em aberto, Pendente de Aprovação, Aprovado e Pago. Devoluções voltam a Em aberto e mantêm o motivo. A consulta diária é somente de leitura e só confirma quitação integral do título vinculado, em reais e sem saldo. Marcação manual desativada na interface, na rota e no banco. Publicação conferida; primeira execução agendada e primeira quitação real ainda não observadas. Não cria títulos nem dá baixa.
+
 **Em produção — centro de custo automático por projeto (01/01/2027):** 29 centros ativos confirmados no catálogo atualizado e vínculos gravados, incluindo Prospecções → Comercial. O centro é preenchido por projeto, inclusive em rateios, preservando percentuais e centros já gravados. A interface e o salvamento foram testados com dados fictícios; o domínio de produção foi verificado sem aprovar, criar contas a pagar ou dar baixa.
 
 **Conferência de despesas — melhoria preparada:** bloqueios já existentes por campos obrigatórios são anunciados em vermelho, com `?`, aviso e motivos por item na revisão da IA, no Histórico e em Despesas Avulsas. Testado localmente. Sem mudança de regras no banco ou publicação desta revisão.
